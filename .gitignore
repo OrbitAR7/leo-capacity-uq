@@ -1,0 +1,19 @@
+planning/
+
+# External data: only the manifests are committed
+data/*
+!data/manifest.json
+!data/MANIFEST.md
+*.part
+
+# Python
+__pycache__/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+build/
+*.egg-info/
+.venv/
+
+.DS_Store

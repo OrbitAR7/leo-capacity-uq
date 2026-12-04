@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leo-capacity-uq"
+version = "0.1.0"
+description = "Calibration and global sensitivity analysis of a source-sink model of the low Earth orbit population"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Hamoud Alshammari" }]
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov"]
+scripts = ["matplotlib"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -m 'not slow'"
+markers = [
+    "slow: long-running tests, excluded from the fast suite (run with -m slow)",
+]
+
+[tool.coverage.run]
+source = ["leo_capacity_uq"]

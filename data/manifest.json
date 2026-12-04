@@ -1,0 +1,43 @@
+{
+  "files": [
+    {
+      "name": "celestrak_satcat.csv",
+      "path": "catalogue/celestrak_satcat.csv",
+      "url": "https://celestrak.org/pub/satcat.csv",
+      "size": 6816259,
+      "sha256": "7b80d351a7a129d7726c24d5286d1f1cb7a6853193f906f7a5885a28b34786cc",
+      "retrieved": "2026-12-04T17:39Z",
+      "purpose": "Satellite catalogue: launch and decay dates, object type, international designator, last available orbit",
+      "provider": "CelesTrak (T.S. Kelso)",
+      "terms": "No licence or attribution requirement stated. Access is governed by the CelesTrak usage policy (updated 2026-11-16): download only once per update, request compressed transfer, stop on any non-200 response.",
+      "citation": null,
+      "updated_in_place": true
+    },
+    {
+      "name": "gcat_satcat.tsv",
+      "path": "catalogue/gcat_satcat.tsv",
+      "url": "https://planet4589.org/space/gcat/tsv/cat/satcat.tsv",
+      "size": 19299851,
+      "sha256": "321aba7a3a42ba8ab6cddf3000d08599ec6ddda6c1acf02fc235424b9da094aa",
+      "retrieved": "2026-12-04T17:39Z",
+      "purpose": "Second, independently compiled catalogue: launch and reentry dates, detailed object type, orbit during early operations",
+      "provider": "Jonathan McDowell, GCAT",
+      "terms": "CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0); free use with citation",
+      "citation": "McDowell, Jonathan C., 2020. General Catalog of Artificial Space Objects, Release 1.8.9, https://planet4589.org/space/gcat",
+      "updated_in_place": true
+    },
+    {
+      "name": "SW-All.csv",
+      "path": "space_weather/SW-All.csv",
+      "url": "https://celestrak.org/SpaceData/SW-All.csv",
+      "size": 2896382,
+      "sha256": "ea9b30e786f3659a42856231bdf7ceb88453003244ede33f7c29a4559573345a",
+      "retrieved": "2026-12-04T17:39Z",
+      "purpose": "Daily observed F10.7 solar flux since 1957-10-01, with predicted values for the coming cycle",
+      "provider": "CelesTrak compilation of GFZ Potsdam, SIDC, NRCan (Penticton), NOAA SWPC and NASA data",
+      "terms": "No licence or attribution requirement stated. CelesTrak usage policy as above; the policy prefers SW-Last5Years.csv, but the full history from 1957 is needed here, so the full file is downloaded once.",
+      "citation": null,
+      "updated_in_place": true
+    }
+  ]
+}
