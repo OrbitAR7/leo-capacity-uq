@@ -8,6 +8,10 @@ Which assumptions control long-term predictions of the LEO debris population: fr
 
 The repository is under construction. Findings will be added here as they are produced and checked.
 
+## Model
+
+A three-species (active satellites, derelicts, tracked fragments) rate-equation model on 36 altitude shells from 200 to 2000 km, with drag from a static exponential atmosphere, collisions at kinetic-gas rates and fragment counts from the NASA standard breakup model. Every equation, constant and source is in [docs/models.md](docs/models.md), which also compares the model with the published MOCAT-3 capacity results (`python scripts/compare_mocat3.py`, about 25 s; output in [results/mocat3_comparison.md](results/mocat3_comparison.md)).
+
 ## Data
 
 Three public files, none of which needs an account. They are listed with source, size, SHA-256 and retrieval time in [data/MANIFEST.md](data/MANIFEST.md), and are not committed.

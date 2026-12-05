@@ -1,4 +1,4 @@
-% Every entry was checked against its source on the date given in the note.
+% Each note says how the entry was checked. Entries marked UNVERIFIED have not yet been checked against the source.
 
 @misc{mcdowell2020gcat,
   author       = {McDowell, Jonathan C.},
@@ -20,4 +20,83 @@
   title        = {{CelesTrak} Space Weather Data},
   howpublished = {\url{https://celestrak.org/SpaceData/SW-All.csv}},
   note         = {Format documented at \url{https://celestrak.org/SpaceData/SpaceWx-format.php} (updated 2026-07-06). Snapshot of 2026-12-04 used}
+}
+
+@techreport{dambrosio2022capacity,
+  author      = {D'Ambrosio, Andrea and Lifson, Miles and Linares, Richard},
+  title       = {The Capacity of Low Earth Orbit Computed using Source-sink Modeling},
+  year        = {2022},
+  institution = {arXiv},
+  number      = {2206.05345},
+  note        = {Version 1 read in full (HTML) on 2026-12-04; equations, Tables 2-4 and Figs. 3-7 used in docs/models.md section 9}
+}
+
+@article{krisko2011breakup,
+  author  = {Krisko, P. H.},
+  title   = {Proper Implementation of the 1998 {NASA} Breakup Model},
+  journal = {Orbital Debris Quarterly News},
+  volume  = {15},
+  number  = {4},
+  pages   = {4--5},
+  year    = {2011},
+  note    = {Read on 2026-12-04 (https://orbitaldebris.jsc.nasa.gov/quarterly-news/pdfs/ODQNv15i4.pdf); Eqs. 1-4 used}
+}
+
+@article{johnson2001breakup,
+  author  = {Johnson, N. L. and Krisko, P. H. and Liou, J.-C. and Anz-Meador, P. D.},
+  title   = {{NASA}'s new breakup model of {EVOLVE} 4.0},
+  journal = {Advances in Space Research},
+  volume  = {28},
+  number  = {9},
+  pages   = {1377--1384},
+  year    = {2001},
+  note    = {UNVERIFIED: original not read. Bibliographic details confirmed from Krisko (2011) and library records; the 40 J/g threshold is taken from secondary sources citing this paper}
+}
+
+@book{vallado2013,
+  author    = {Vallado, David A.},
+  title     = {Fundamentals of Astrodynamics and Applications},
+  edition   = {4th},
+  publisher = {Microcosm Press},
+  address   = {Hawthorne, CA},
+  year      = {2013},
+  note      = {Table 8-4 (exponential atmosphere). Book not consulted directly; values checked against SatelliteToolboxAtmosphericModels.jl src/exponential/constants.jl, which cites this edition, and the table number against D'Ambrosio et al. (2022), Eq. 15}
+}
+
+@article{kessler1978,
+  author  = {Kessler, Donald J. and Cour-Palais, Burton G.},
+  title   = {Collision frequency of artificial satellites: The creation of a debris belt},
+  journal = {Journal of Geophysical Research},
+  volume  = {83},
+  number  = {A6},
+  pages   = {2637--2646},
+  year    = {1978},
+  note    = {UNVERIFIED: details from memory, to be checked}
+}
+
+@techreport{nima2000wgs84,
+  author      = {{National Imagery and Mapping Agency}},
+  title       = {Department of Defense World Geodetic System 1984: Its Definition and Relationships with Local Geodetic Systems},
+  institution = {NIMA},
+  number      = {TR8350.2, 3rd ed., Amendment 1},
+  year        = {2000},
+  note        = {UNVERIFIED: values of GM and a are the standard WGS 84 constants; table number to be checked}
+}
+
+@techreport{behera2026stochastic,
+  author      = {Behera, Priyank and Gopalan, Aditya S. and Honnappa, Harsha},
+  title       = {Stochastic Dynamics of Low Earth Orbit Near Full Capacity},
+  institution = {arXiv},
+  number      = {2608.23491},
+  year        = {2026},
+  note        = {Abstract and main text read on 2026-12-04}
+}
+
+@techreport{choi2026narrow,
+  author      = {Choi, Jaewon and Dhara, Souvik and Honnappa, Harsha},
+  title       = {Narrow-Shell Stochasticity in Source-Sink Models of the Low Earth Orbit Environment},
+  institution = {arXiv},
+  number      = {2608.27133},
+  year        = {2026},
+  note        = {Abstract and main text read on 2026-12-04}
 }
