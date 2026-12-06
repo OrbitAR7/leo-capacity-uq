@@ -38,6 +38,32 @@
       "terms": "No licence or attribution requirement stated. CelesTrak usage policy as above; the policy prefers SW-Last5Years.csv, but the full history from 1957 is needed here, so the full file is downloaded once.",
       "citation": null,
       "updated_in_place": true
+    },
+    {
+      "name": "esa_space_environment_report_2026.pdf",
+      "path": "reports/esa_space_environment_report_2026.pdf",
+      "url": "https://www.sdo.esoc.esa.int/environment_report/Space_Environment_Report_latest.pdf",
+      "size": 8271884,
+      "sha256": "de4e108156a9daab1aa4d59c37aacc409d413ff6848920604d084d94e7840a45",
+      "retrieved": "2026-12-06T17:45Z",
+      "purpose": "Spot checks of catalogued object counts in LEO by type (ESA Space Debris Office, GEN-DB-LOG-00288-OPS-SD, issue 10.1, 8 Sep 2026)",
+      "provider": "ESA Space Debris Office",
+      "terms": "Marked \"ESA UNCLASSIFIED - Releasable to the Public\"; read for comparison only, not redistributed",
+      "citation": "ESA Space Debris Office, ESA's Annual Space Environment Report, GEN-DB-LOG-00288-OPS-SD, issue 10.1, 8 September 2026",
+      "updated_in_place": true
+    },
+    {
+      "name": "ODQNv30i3.pdf",
+      "path": "reports/ODQNv30i3.pdf",
+      "url": "https://orbitaldebris.jsc.nasa.gov/quarterly-news/pdfs/ODQNv30i3.pdf",
+      "size": 1522243,
+      "sha256": "862e879294d2ce47beab57e0531c1bbc95b621ee49bb6eafab11521b8791278e",
+      "retrieved": "2026-12-06T17:45Z",
+      "purpose": "Spot check of catalogued objects in Earth orbit by type (Satellite Box Score), NASA Orbital Debris Quarterly News 30(3), September 2026",
+      "provider": "NASA Orbital Debris Program Office",
+      "terms": "US Government work; read for comparison only",
+      "citation": "NASA Orbital Debris Quarterly News, vol. 30, issue 3, September 2026",
+      "updated_in_place": false
     }
   ]
 }

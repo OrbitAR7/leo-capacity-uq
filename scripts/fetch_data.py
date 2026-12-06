@@ -142,8 +142,9 @@ def markdown_table(manifest: dict) -> str:
         "",
         "## Snapshots",
         "",
-        "All three providers replace their files at the same URL (the catalogues daily, the "
-        "space-weather file every few hours). The sizes and digests above pin the snapshot this "
+        "The catalogue and space-weather files, and the ESA report, are replaced at the same URL "
+        "when their providers update them (the catalogues daily, the space-weather file every few "
+        "hours, the report yearly). The sizes and digests above pin the snapshot this "
         "repository was run on, so a new download will not verify. The script then deletes the "
         "new download and reports the mismatch instead of overwriting the recorded snapshot. "
         "Results are reproducible only with the recorded snapshot.",

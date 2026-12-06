@@ -11,8 +11,11 @@ from leo_capacity_uq import data
 ENTRIES = data.registry()
 
 
-def test_manifest_lists_the_three_sources():
-    assert set(ENTRIES) == {"celestrak_satcat.csv", "gcat_satcat.tsv", "SW-All.csv"}
+def test_manifest_lists_the_sources():
+    assert set(ENTRIES) == {
+        "celestrak_satcat.csv", "gcat_satcat.tsv", "SW-All.csv",
+        "esa_space_environment_report_2026.pdf", "ODQNv30i3.pdf",
+    }
 
 
 @pytest.mark.parametrize("name", sorted(ENTRIES))
