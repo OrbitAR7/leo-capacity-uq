@@ -176,7 +176,7 @@ Public files, none of which needs an account: two satellite catalogues, daily sp
 - Daily space-weather indices compiled by CelesTrak from GFZ Potsdam, SIDC, NRCan and NOAA SWPC.
 - ESA's Annual Space Environment Report (issue 10.1, September 2026) and NASA's Orbital Debris Quarterly News 30(3), read only to check catalogue counts.
 
-The catalogues and the space-weather file are replaced at the same URL as they are updated, so the manifest pins the snapshot used here. A fresh download will not match it.
+The catalogues and the space-weather file are replaced at the same URL as they are updated, so the manifest pins the snapshot used here. A fresh download will not match it. The GCAT snapshot used for every result is archived unchanged, with its citation, in the [gcat-snapshot-2026-12-04](https://github.com/OrbitAR7/leo-capacity-uq/releases/tag/gcat-snapshot-2026-12-04) release. The CelesTrak files are not mirrored; a new download gives a newer copy, and the manifest records which copy was used.
 
 ## Licence
 
