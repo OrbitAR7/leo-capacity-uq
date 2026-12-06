@@ -1,0 +1,138 @@
+"""Projection runs from the present-day population, with the outputs used in the sensitivity study.
+
+Units: years from the start of the projection, counts of objects.
+
+Outputs of :func:`run`, in the order of :func:`output_names`:
+- for each horizon in :data:`HORIZONS`: log10(1 + N) for each altitude band
+  in :data:`BANDS_KM`, then log10(1 + total N);
+- the time for the total number of fragments to double [yr], set to the
+  run length when it does not double (censored).
+
+The density multiplier is f(t) = s (1 + A cos(2 pi (t + 1) / 11)), with t in
+years from 1 January 2026, which puts the last solar maximum at the start of
+2025 and repeats it every 11 years.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+from numpy.typing import NDArray
+
+from . import model as m
+from .collisions import N
+from .shells import ShellGrid
+
+__all__ = ["BANDS_KM", "HORIZONS", "Setup", "output_names", "parameters", "run", "MOCAT3_SPECIES"]
+
+BANDS_KM = ((200.0, 500.0), (500.0, 700.0), (700.0, 900.0), (900.0, 1200.0), (1200.0, 2000.0))
+HORIZONS = (50.0, 100.0, 200.0)
+
+#: Mean species properties of D'Ambrosio et al. (2022), Table 3, with C_D = 2.2;
+#: collision radius is half the listed diameter. B is replaced per run.
+MOCAT3_SPECIES = m.Species(mass_kg=(223.0, 223.0, 0.64), radius_m=(0.745, 0.745, 0.09),
+                           ballistic_m2_kg=(0.01718, 0.01718, 0.06875))
+
+
+@dataclass(frozen=True)
+class Setup:
+    """Fixed parts of a projection.
+
+    Attributes
+    ----------
+    grid : ShellGrid
+    x0 : ndarray, shape (3, K)
+        Initial population.
+    launch_S, launch_D : ndarray, shape (K,)
+        Constant launch rates [1/yr].
+    rule : str
+        Collision outcome rule.
+    species : Species
+        Masses and radii (ballistic coefficients are replaced per run).
+    years : float
+        Run length.
+    runaway_cap : float
+        Total object count at which a run is stopped and marked as runaway.
+    """
+
+    grid: ShellGrid
+    x0: NDArray[np.float64]
+    launch_S: NDArray[np.float64]
+    launch_D: NDArray[np.float64]
+    rule: str = "breakup_model"
+    species: m.Species = MOCAT3_SPECIES
+    years: float = 200.0
+    runaway_cap: float = 1e8
+
+
+def output_names() -> list[str]:
+    names = []
+    for h in HORIZONS:
+        names += [f"log10N_{int(a)}-{int(b)}km_{int(h)}yr" for a, b in BANDS_KM] + [f"log10N_total_{int(h)}yr"]
+    return names + ["doubling_time_yr"]
+
+
+def parameters(setup: Setup, v: dict[str, float]) -> m.ModelParameters:
+    """Model parameters for one set of input values (names as in :mod:`leo_capacity_uq.priors`)."""
+    sp = setup.species
+    species = replace(sp, ballistic_m2_kg=(sp.ballistic_m2_kg[0], v["ballistic_D"], v["ballistic_N"]))
+    s, a = v["density_scale"], v["solar_amplitude"]
+    return m.ModelParameters(
+        shells=setup.grid, species=species, launch_S=setup.launch_S, launch_D=setup.launch_D,
+        lifetime_yr=v["lifetime"], disposal_fraction=v["disposal"],
+        alpha_active=v["alpha_active"], alpha_active_pair=v["alpha_active_pair"],
+        explosion_rate_per_yr=v["explosion_rate"], fragment_scale=v["fragment_scale"],
+        collision_rule=setup.rule, mocat3_delta=v.get("delta", 10.0),
+        density_factor=lambda t: s * (1.0 + a * np.cos(2.0 * np.pi * (t + 1.0) / 11.0)),
+    )
+
+
+def _band_sums(grid: ShellGrid, n: NDArray[np.float64]) -> NDArray[np.float64]:
+    c = grid.centers_km
+    return np.array([n[..., (c >= lo) & (c < hi)].sum(axis=-1) for lo, hi in BANDS_KM])
+
+
+def run(setup: Setup, v: dict[str, float]) -> tuple[NDArray[np.float64], bool]:
+    """Run one projection and return (outputs, runaway).
+
+    A run whose total count reaches ``runaway_cap`` is stopped; outputs at
+    later horizons are those at the stopping time, so they are lower bounds.
+
+    Raises
+    ------
+    SimulationError
+        If the integration fails for another reason.
+    """
+    mod = m.SourceSinkModel(parameters(setup, v))
+    n_state = mod.n_state
+
+    def cap(t, y):
+        return np.sum(y[:n_state]) - setup.runaway_cap
+
+    cap.terminal = True
+    t_eval = np.arange(0.0, setup.years + 0.5, 1.0)
+    from scipy.integrate import solve_ivp
+
+    sol = solve_ivp(mod.rhs, (0.0, setup.years), setup.x0.ravel(), method="Radau", jac=mod.jacobian,
+                    t_eval=t_eval, rtol=1e-6, atol=1e-3, events=cap)
+    if sol.status == -1:
+        raise m.SimulationError(f"integration failed: {sol.message}")
+    runaway = sol.status == 1
+    x = sol.y.T.reshape(-1, 3, setup.grid.n)
+    frag = x[:, N, :]
+    out = []
+    for h in HORIZONS:
+        k = min(int(np.searchsorted(sol.t, h)), len(sol.t) - 1)
+        bands = _band_sums(setup.grid, frag[k])
+        out += list(np.log10(1.0 + bands)) + [np.log10(1.0 + frag[k].sum())]
+    total = frag.sum(axis=1)
+    target = 2.0 * total[0]
+    above = np.flatnonzero(total >= target)
+    if above.size == 0:
+        t2 = setup.years
+    else:
+        j = above[0]
+        t2 = float(np.interp(target, total[j - 1:j + 1], sol.t[j - 1:j + 1])) if j > 0 else 0.0
+    out.append(t2)
+    return np.array(out), bool(runaway)

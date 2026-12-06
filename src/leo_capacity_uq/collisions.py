@@ -101,6 +101,7 @@ def breakup_model_reactions(
     min_length_m: float = 0.1,
     fragment_collisions: bool = True,
     threshold_j_per_kg: float | None = None,
+    fragment_scale: float = 1.0,
 ) -> list[Reaction]:
     """Collision outcomes from the NASA breakup model.
 
@@ -127,6 +128,9 @@ def breakup_model_reactions(
         Include N-N collisions.
     threshold_j_per_kg : float, optional
         Catastrophic threshold; default 40 J/g.
+    fragment_scale : float
+        Multiplier on every breakup-model fragment count (an uncertainty
+        factor on the model). Default 1.
     """
     m = np.asarray(mass_kg, dtype=float)
     kwargs = {} if threshold_j_per_kg is None else {"threshold_j_per_kg": threshold_j_per_kg}
@@ -137,7 +141,7 @@ def breakup_model_reactions(
                 continue
             target, proj = (i, j) if m[i] >= m[j] else (j, i)
             cat = is_catastrophic(m[i], m[j], v_rel_km_s, **kwargs)
-            n_frag = collision_fragment_count(m[i], m[j], v_rel_km_s, cat, min_length_m)
+            n_frag = fragment_scale * collision_fragment_count(m[i], m[j], v_rel_km_s, cat, min_length_m)
             change = np.zeros(3)
             if cat:
                 change[i] -= 1.0
@@ -161,6 +165,7 @@ def mocat3_reactions(
     alpha_active: float,
     delta: float,
     min_length_m: float = 0.1,
+    fragment_scale: float = 1.0,
 ) -> list[Reaction]:
     """Collision outcomes of MOCAT-3 as published (D'Ambrosio et al. 2022).
 
@@ -172,11 +177,12 @@ def mocat3_reactions(
     equations are reproduced as written, including that an S-D collision does
     not remove the derelict, that fragment collisions do not remove the
     colliding fragments, and that no factor 1/2 is applied to like pairs.
+    ``fragment_scale`` multiplies every fragment count (default 1).
     """
     m = np.asarray(mass_kg, dtype=float)
 
     def nf(i: int, j: int, cat: bool) -> float:
-        return collision_fragment_count(m[i], m[j], v_rel_km_s, cat, min_length_m)
+        return fragment_scale * collision_fragment_count(m[i], m[j], v_rel_km_s, cat, min_length_m)
 
     a, aa = alpha_active, alpha_active_pair
     return [

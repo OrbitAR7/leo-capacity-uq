@@ -100,3 +100,17 @@ def test_mocat3_rule_matches_published_equations():
     assert rx["S-N lethal"].change[N] == pytest.approx(116.047, rel=1e-5)  # non-catastrophic, M = 0.64*10^2
     assert rx["D-D"].change == pytest.approx((0, -1, 0.1 * 446**0.75 * 0.1**-1.71))
     assert rx["N-N"].change[N] == pytest.approx(116.047, rel=1e-5)
+
+
+def test_fragment_scale_multiplies_counts():
+    # At the nominal masses every channel is catastrophic, so the change in N is
+    # (fragments created) - (fragments destroyed), and only the first part scales.
+    one = breakup_model_reactions((223, 223, 0.64), 10, 0.01, 0.2)
+    two = breakup_model_reactions((223, 223, 0.64), 10, 0.01, 0.2, fragment_scale=2.0)
+    for a, b in zip(one, two):
+        destroyed = (a.i == N) + (a.j == N)
+        assert b.change[N] + destroyed == pytest.approx(2 * (a.change[N] + destroyed))
+    m1 = mocat3_reactions((223, 223, 0.64), 10, 0.01, 0.2, 10.0)
+    m2 = mocat3_reactions((223, 223, 0.64), 10, 0.01, 0.2, 10.0, fragment_scale=0.5)
+    for a, b in zip(m1, m2):
+        assert b.change[N] == pytest.approx(0.5 * a.change[N])

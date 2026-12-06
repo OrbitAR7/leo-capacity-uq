@@ -200,3 +200,14 @@ def test_invalid_inputs_rejected():
     mod = m.SourceSinkModel(params())
     with pytest.raises(ValueError):
         m.simulate(mod, np.ones(4), (0, 1))
+
+
+def test_time_varying_disposal_matches_constant_at_each_time():
+    varying = m.SourceSinkModel(params(disposal_fraction=lambda t: 0.5 if t < 10 else 0.9, launch_S=10.0))
+    early = m.SourceSinkModel(params(disposal_fraction=0.5, launch_S=10.0))
+    late = m.SourceSinkModel(params(disposal_fraction=0.9, launch_S=10.0))
+    y = np.array([100.0, 50.0, 20.0])
+    np.testing.assert_array_equal(varying.rhs(5.0, y), early.rhs(5.0, y))
+    np.testing.assert_array_equal(varying.rhs(15.0, y), late.rhs(15.0, y))
+    np.testing.assert_array_equal(varying.jacobian(15.0, y), late.jacobian(15.0, y))
+    np.testing.assert_array_equal(varying.tally_rates(5.0, y), early.tally_rates(5.0, y))

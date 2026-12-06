@@ -156,7 +156,7 @@ The parameter values used in the comparison of Section 9 are those of D'Ambrosio
 | S and D | 223 kg, diameter 1.49 m, area 1.741 m² (B = 0.01718 m² kg⁻¹) |
 | N | 0.64 kg, diameter 0.18 m, area 0.02 m² (B = 0.06875 m² kg⁻¹) |
 
-The calibrated parameters and their priors, each with a source, will be tabulated here when the calibration is set up. Until then these values are for testing and comparison only.
+The same species masses, radii and C_D are used in the projections and the hindcast (Sections 12-15), where the ballistic coefficients of D and N are uncertain inputs instead.
 
 ## 9. Comparison with MOCAT-3
 
@@ -192,6 +192,77 @@ The model tracks expected counts in altitude shells. It cannot represent:
 - **Manoeuvres other than a fixed avoidance failure fraction,** active debris removal, and changes of orbit by active satellites.
 - **Atmospheric variation with latitude and local time,** and short-term space weather.
 
+## 11. Catalogue data
+
+`catalogue.py` reads two compilations of the public catalogue into one layout (`data/MANIFEST.md` lists the snapshots used):
+
+- **CelesTrak SATCAT.** Launch and decay dates, type (payload, rocket body, debris, unknown), operational status, and the apogee and perigee of the latest element set (for a decayed object, the last one).
+- **GCAT** (McDowell; data from GCAT, planet4589.org/space/gcat). Launch date, *separation date*, reentry date, a finer type code, and an orbit from early operations.
+
+**LEO** means perigee ≥ 0 and apogee ≤ 2000 km, the ESA report's definition. Debris counts include mission-related objects (GCAT "components": fairings, adapters, motors).
+
+**Dating.** SATCAT gives every object its parent's launch date, so a debris history built from it places later breakups, and payloads released later from the ISS or from deployers, in years before they existed. In 2000, debris dated by launch is three times the debris dated by separation (14,710 against 4,909 in LEO; `results/catalogue_history.md`). The yearly series therefore use GCAT's separation dates.
+
+**Catalogue date.** Neither source gives the date an object entered the catalogue. Numbers are assigned in order, and payloads and stages are catalogued within days of launch. So the date number *n* was assigned is estimated as the latest launch date of any payload or stage numbered *n* or lower (`catalogue_epoch`). For the largest breakups, the median delay from breakup to cataloguing is 1-5 months, with a long tail.
+
+**Breakup events.** Debris with the same parent and separation day form one event (`breakup_events`). The largest LEO events found this way are the 2007 Fengyun-1C test (3,533 catalogued pieces), the 2021 Kosmos 1408 test (1,805), and the 2009 Cosmos 2251-Iridium 33 collision (1,714 + 656). 71 LEO events with at least 50 pieces hold 21,137 of the 24,454 LEO debris objects GCAT lists.
+
+**Checks** (`scripts/catalogue_history.py`, `tests/test_catalogue.py`):
+
+- All 69,998 SATCAT numbers below 70,000 are in GCAT. Launch dates agree within a day for 99.0% of them, reentry dates for 93.9%.
+- Counts agree with ESA's end-2025 LEO tally within 2.4% (payloads, rocket bodies) and 3.8% (debris, after excluding 485 objects GCAT marks as not tracked recently).
+- 2025 reentries agree within 5%, and the NASA box score of 4 August 2026 within 2.8%.
+- ESA's count of rocket bodies added in LEO in 2025 (286) is 2.6 times SATCAT's (110), which is not explained.
+
+## 12. Projection setup
+
+`scenario.py` and `projection.py`.
+
+- **Start:** the catalogued LEO population at the end of 2025, by mean altitude. S is the payloads SATCAT lists as operational. D is the other payloads and the rocket bodies. N is debris.
+- **Launches:** the 2021-2025 mean per year, held constant.
+  - Payloads are spread over shells in proportion to the current orbits of those still in orbit. GCAT's early-operations orbit is the insertion orbit for constellation satellites, about 280 km, far below their operating shells.
+  - Rocket stages use GCAT's orbit.
+- **Solar activity:** f(t) = s (1 + A cos(2π(t + 1)/11)), with t in years from 2026.0, so solar maximum falls at the start of 2025.
+- **Outputs**, at 50, 100 and 200 years:
+  - log₁₀(1 + N) in five altitude bands (200-500, 500-700, 700-900, 900-1200, 1200-2000 km) and in total;
+  - the time for the total fragment count to double, censored at 200 years.
+- A run is stopped as runaway if the total passes 10⁸ objects.
+
+## 13. Input ranges before calibration
+
+`priors.py` lists every uncertain input with its range, scale (uniform on the value or on its logarithm) and basis. The ranges are tabulated in `results/sobol_breakup_model.md`. Two have a published basis:
+
+- the end-of-life disposal fraction, 0.85-0.99, from ESA's report (88-99% for payloads under 1000 kg since 2020);
+- the explosion rate, 10⁻⁵ to 10⁻³ per derelict per year, scaled from ESA's 9.8 non-deliberate fragmentations a year.
+
+The others are assumed spans around the MOCAT-3 values or around the exponential table, and say so. They set the scale of the indices in Section 14, and the calibration will revisit them.
+
+## 14. Sensitivity analysis
+
+`sensitivity.py`.
+
+- **Design.** Saltelli et al. (2010): matrices A and B of N rows from a scrambled Sobol' sequence in 2d dimensions, and A_B^(i) equal to A with column i (or a group of columns) taken from B.
+- **First-order index:** S_i = mean(f_B (f_{A_B^(i)} − f_A)) / V, estimator (b) of Saltelli et al. (2010), Table 2.
+- **Total index:** S_Ti = mean((f_A − f_{A_B^(i)})²) / (2V), Jansen's estimator (f).
+- **Variance and intervals.** V is the variance of the pooled f_A and f_B. Intervals are percentile bootstrap over rows.
+- **Groups.** Groups of columns are supported. When the calibrated parameters are sampled jointly from a posterior, they will enter as one group, which keeps the indices valid for correlated inputs inside the group.
+- **Screening.** Morris (1991) elementary effects on a 4-level grid, summarised by μ* (Campolongo, Cariboni and Saltelli 2007) and σ.
+- **Validation.** On the Ishigami function, every analytic index lies inside its 95% bootstrap interval at N = 2¹⁴, with absolute errors below 0.02. Morris recovers the exact effects of a linear function and separates linear, non-linear and interacting inputs (`tests/test_sensitivity.py`).
+
+The study runs separately under each collision outcome rule. The rule changes outcomes by a large factor, and it is a modelling choice rather than an uncertain parameter, so it is compared directly instead of entering as an input (`scripts/sobol_projection.py`).
+
+## 15. Hindcast
+
+`hindcast.py` runs the model from 1957 to 2025. Forcing is taken from the catalogue, year by year:
+
+- **Payloads** launched into LEO, binned by their current orbit if still in orbit, otherwise by GCAT's early-operations orbit.
+- **Rocket stages,** by GCAT's orbit.
+- **Debris and mission-related objects,** injected at their separation dates and early-operations altitudes. The exception is fragments of breakups with fewer than 50 catalogued pieces, which the explosion rate stands for.
+- **Solar activity:** density varies as s (F10.7 / mean F10.7)^k with the yearly mean observed F10.7.
+- **Disposal fraction:** moves linearly from a historical value (to 2000) to a recent one (from 2015).
+
+`scripts/hindcast_prior.py` samples the input ranges (`hindcast.HINDCAST_INPUTS`) and compares year-end LEO stocks with GCAT's. Collisions on top of the injected debris double-count the one catalogued accidental collision, which is in the injected forcing. The expected number of modelled collisions before 2025 is small, so the effect is minor.
+
 ## References
 
 Keys refer to `docs/references.bib`.
@@ -203,3 +274,6 @@ Keys refer to `docs/references.bib`.
 - NIMA TR8350.2 2000 (`nima2000wgs84`, not yet verified)
 - Vallado 2013 (`vallado2013`, via the transcription named in Section 5)
 - Behera, Gopalan and Honnappa 2026 (`behera2026stochastic`); Choi, Dhara and Honnappa 2026 (`choi2026narrow`)
+- Saltelli et al. 2010 (`saltelli2010`); Jansen 1999 (`jansen1999`); Morris 1991 (`morris1991`); Campolongo, Cariboni and Saltelli 2007 (`campolongo2007`); Ishigami and Homma 1990 (`ishigami1990`), all not yet verified
+- Chandramouli and Shockley 2025 (`chandramouli2025das`); Somma, Lewis and Colombo 2018 (`somma2018launch`, not yet verified); Dolado-Pérez, Revelin and Di-Costanzo 2015 (`dolado2015sensitivity`); Ashley et al. 2024 (`ashley2024parameters`); Gopalan and Honnappa 2026 (`gopalan2026gravity`)
+- ESA Space Debris Office 2026 (`esa2026environment`); NASA Orbital Debris Quarterly News 30(3) 2026 (`odqn2026v30i3`); McDowell GCAT (`mcdowell2020gcat`)

@@ -113,7 +113,7 @@ class ModelParameters:
         Additional sources [objects/yr], e.g. dated fragmentation events.
     lifetime_yr : float
         Operational lifetime tau_op [yr].
-    disposal_fraction : float
+    disposal_fraction : float or callable t -> float
         P_M, fraction of satellites removed at end of life.
     v_rel_km_s : float
         Mean relative collision speed [km/s].
@@ -125,6 +125,9 @@ class ModelParameters:
         Breakup-model scaling factor S for explosions.
     min_fragment_length_m : float
         Smallest fragment counted [m].
+    fragment_scale : float
+        Multiplier on every breakup-model fragment count, for collisions and
+        explosions. Default 1.
     collision_rule : {"breakup_model", "mocat3", "none"}
         Collision outcome rule (see :mod:`leo_capacity_uq.collisions`).
     mocat3_delta : float
@@ -150,13 +153,14 @@ class ModelParameters:
     launch_D: ArrayLike | Rates | None = None
     external: Rates | None = None
     lifetime_yr: float = 5.0
-    disposal_fraction: float = 0.95
+    disposal_fraction: float | Callable[[float], float] = 0.95
     v_rel_km_s: float = 10.0
     alpha_active_pair: float = 0.01
     alpha_active: float = 0.2
     explosion_rate_per_yr: float = 0.0
     explosion_scale: float = 1.0
     min_fragment_length_m: float = 0.1
+    fragment_scale: float = 1.0
     collision_rule: Literal["breakup_model", "mocat3", "none"] = "breakup_model"
     mocat3_delta: float = 10.0
     fragment_collisions: bool = True
@@ -202,7 +206,7 @@ class SourceSinkModel:
         p = params
         if p.lifetime_yr <= 0:
             raise ValueError("lifetime_yr must be positive")
-        if not 0.0 <= p.disposal_fraction <= 1.0:
+        if not callable(p.disposal_fraction) and not 0.0 <= p.disposal_fraction <= 1.0:
             raise ValueError("disposal_fraction must be in [0, 1]")
         self.params = p
         self.shells = p.shells
@@ -225,18 +229,18 @@ class SourceSinkModel:
         self._mirror_base = top if (p.drag and p.top_shell_mirror) else np.zeros(3)
 
         # Explosions.
-        self._n_explosion = explosion_fragment_count(p.explosion_scale, p.min_fragment_length_m)
+        self._n_explosion = p.fragment_scale * explosion_fragment_count(p.explosion_scale, p.min_fragment_length_m)
 
         # Collisions.
         if p.collision_rule == "breakup_model":
             reactions = breakup_model_reactions(
                 sp.mass_kg, p.v_rel_km_s, p.alpha_active_pair, p.alpha_active,
-                p.min_fragment_length_m, p.fragment_collisions,
+                p.min_fragment_length_m, p.fragment_collisions, fragment_scale=p.fragment_scale,
             )
         elif p.collision_rule == "mocat3":
             reactions = mocat3_reactions(
                 sp.mass_kg, p.v_rel_km_s, p.alpha_active_pair, p.alpha_active,
-                p.mocat3_delta, p.min_fragment_length_m,
+                p.mocat3_delta, p.min_fragment_length_m, fragment_scale=p.fragment_scale,
             )
         elif p.collision_rule == "none":
             reactions = []
@@ -265,6 +269,11 @@ class SourceSinkModel:
         """Drag removal rate coefficient d_sk [1/yr], shape (3, K)."""
         f = self.params.density_factor
         return self._drag_base if f is None else self._drag_base * float(f(t))
+
+    def disposal(self, t: float) -> float:
+        """Disposal fraction P_M at time t."""
+        d = self.params.disposal_fraction
+        return float(d(t)) if callable(d) else d
 
     def top_inflow_rates(self, t: float) -> NDArray[np.float64]:
         """Coefficient of the drag inflow into the top shell [1/yr], shape (3,).
@@ -313,7 +322,7 @@ class SourceSinkModel:
             f += ext
         eol = x[S] / p.lifetime_yr
         f[S] -= eol
-        f[D] += (1.0 - p.disposal_fraction) * eol
+        f[D] += (1.0 - self.disposal(t)) * eol
         out = self.drag_rates(t) * x
         f -= out
         f[:, :-1] += out[:, 1:]
@@ -339,7 +348,7 @@ class SourceSinkModel:
             return s * K + k
 
         J[idx(S), idx(S)] -= 1.0 / p.lifetime_yr
-        J[idx(D), idx(S)] += (1.0 - p.disposal_fraction) / p.lifetime_yr
+        J[idx(D), idx(S)] += (1.0 - self.disposal(t)) / p.lifetime_yr
         d = self.drag_rates(t)
         for s in range(3):
             J[idx(s), idx(s)] -= d[s]
@@ -375,7 +384,7 @@ class SourceSinkModel:
             self.launches(t).sum(),
             0.0 if ext is None else ext.sum(),
             float(self.top_inflow_rates(t) @ x[:, -1]),
-            p.disposal_fraction * x[S].sum() / p.lifetime_yr,
+            self.disposal(t) * x[S].sum() / p.lifetime_yr,
             out[:, 0].sum(),
             frag,
         ])
@@ -388,7 +397,7 @@ class SourceSinkModel:
         G = np.zeros((6, 3 * K))
         d = self.drag_rates(t)
         G[2, [s * K + K - 1 for s in range(3)]] = self.top_inflow_rates(t)
-        G[3, S * K : S * K + K] = p.disposal_fraction / p.lifetime_yr
+        G[3, S * K : S * K + K] = self.disposal(t) / p.lifetime_yr
         G[4, [s * K for s in range(3)]] = d[:, 0]
         if p.explosion_rate_per_yr:
             G[5, D * K : D * K + K] += (self._n_explosion - 1.0) * p.explosion_rate_per_yr
