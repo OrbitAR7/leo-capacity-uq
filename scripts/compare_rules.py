@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How much the collision outcome rule moves the projections: a paired structural comparison.
 
-The same input draws (the ten inputs common to both rules, delta fixed at the
+The same input draws (the inputs common to both rules, delta fixed at the
 MOCAT-3 value of 10) are run under the breakup-model rule and the MOCAT-3
 rule, and the ratio of outputs is reported. Writes results/rule_comparison.md.
 """
@@ -63,7 +63,7 @@ def main(argv=None) -> int:
         "# Collision outcome rule: paired comparison",
         "",
         header("compare_rules.py", clock, seed=SEED),
-        f"{args.samples} draws of the ten inputs shared by both rules (delta = 10), plus the mid-range values, each run "
+        f"{args.samples} draws of the {len(priors.PROJECTION_INPUTS)} inputs shared by both rules (delta = 10), plus the mid-range values, each run "
         "under the breakup-model rule and the MOCAT-3 rule from the same end-2025 state and launch scenario. "
         "Ratios are MOCAT-3 over breakup-model.",
         "",

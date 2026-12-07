@@ -2,8 +2,9 @@
 """Prior-predictive hindcast of the LEO population, 1957-2025, against the catalogue.
 
 Samples the input ranges in ``leo_capacity_uq.hindcast.HINDCAST_INPUTS``
-(literature-based, not fitted), runs the model from 1957 with the catalogue's
-launches, large breakups and mission-related objects as forcing, and compares
+(from the literature and the catalogue, not fitted), runs the model from
+1957 with the catalogue's launches, large breakups and mission-related
+objects as forcing, and compares
 year-end LEO stocks of intact objects and debris with the catalogue.
 
 Writes results/hindcast_prior.csv and results/hindcast_prior.md; the
@@ -100,7 +101,8 @@ def main(argv=None) -> int:
         "# Prior-predictive hindcast, 1957-2025",
         "",
         header("hindcast_prior.py", clock, seed=SEED),
-        "The model is run from 1957 with input values drawn from literature-based ranges, before any fitting. "
+        "The model is run from 1957 with input values drawn from ranges set from the literature and the "
+        "catalogue, before any fitting. "
         "The band is what those ranges allow; it is not a calibrated prediction.",
         "",
         "## Setup",

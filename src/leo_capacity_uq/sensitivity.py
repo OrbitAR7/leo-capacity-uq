@@ -17,7 +17,12 @@ Methods
   pooled mean before the first-order estimator is applied, which leaves its
   expectation unchanged and removes a variance term proportional to the
   squared output mean.
-- Confidence intervals: percentile bootstrap over the N rows.
+- Shared interaction of two groups g and h: S_Tg + S_Th - S_T{g,h}, the share
+  of variance in terms that involve both. S_T{g,h} uses the same Jansen form
+  on f_ABg and f_ABh, which share every column except g and h.
+- Confidence intervals: percentile bootstrap over the N rows. Resampling rows
+  ignores the stratification of the Sobol' sequence, so the intervals are
+  conservative.
 - Morris: r trajectories on a p-level grid with step Delta = p / (2 (p - 1))
   (Morris, Technometrics 33, 1991); summary statistics mu, mu* (mean absolute
   elementary effect; Campolongo, Cariboni and Saltelli, Environ. Model. Softw.
@@ -39,6 +44,7 @@ __all__ = [
     "MorrisResult",
     "saltelli_design",
     "sobol_indices",
+    "shared_interaction",
     "morris_design",
     "morris_effects",
     "ishigami",
@@ -113,6 +119,8 @@ class SobolResult:
         Point estimates.
     first_ci, total_ci : ndarray, shape (G, 2)
         Percentile bootstrap intervals at level ``level``.
+    first_sum_ci : ndarray, shape (2,)
+        Bootstrap interval of the sum of the first-order indices.
     variance : float
         Output variance.
     n : int
@@ -125,6 +133,7 @@ class SobolResult:
     total: NDArray[np.float64]
     first_ci: NDArray[np.float64]
     total_ci: NDArray[np.float64]
+    first_sum_ci: NDArray[np.float64]
     variance: float
     n: int
     level: float
@@ -166,8 +175,36 @@ def sobol_indices(
     return SobolResult(
         first=s1, total=st,
         first_ci=np.percentile(bs1, q, axis=1).T, total_ci=np.percentile(bst, q, axis=1).T,
-        variance=float(v), n=n, level=level,
+        first_sum_ci=np.percentile(bs1.sum(axis=0), q), variance=float(v), n=n, level=level,
     )
+
+
+def _shared(fa, fb, fab, g, h):
+    pooled = np.concatenate([fa, fb], axis=-1)
+    v = np.var(pooled, axis=-1, ddof=1)
+    st_g = 0.5 * np.mean((fa - fab[g]) ** 2, axis=-1)
+    st_h = 0.5 * np.mean((fa - fab[h]) ** 2, axis=-1)
+    st_gh = 0.5 * np.mean((fab[g] - fab[h]) ** 2, axis=-1)
+    return (st_g + st_h - st_gh) / v
+
+
+def shared_interaction(
+    fa: NDArray[np.float64], fb: NDArray[np.float64], fab: NDArray[np.float64], g: int, h: int,
+    *, n_boot: int = 1000, level: float = 0.95, seed: int = 0,
+) -> tuple[float, NDArray[np.float64]]:
+    """Share of output variance in terms that involve both group g and group h.
+
+    Equal to S_Tg + S_Th - S_T{g,h}; for a model with interactions only
+    between pairs it is the second-order index S_gh. Returns the estimate and
+    its percentile bootstrap interval.
+    """
+    fa, fb, fab = (np.asarray(a, dtype=float) for a in (fa, fb, fab))
+    est = float(_shared(fa, fb, fab, g, h))
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, fa.size, size=(n_boot, fa.size))
+    boot = _shared(fa[idx], fb[idx], fab[:, idx], g, h)
+    q = [(1 - level) / 2 * 100, (1 + level) / 2 * 100]
+    return est, np.percentile(boot, q)
 
 
 def morris_design(d: int, r: int, levels: int, seed: int) -> NDArray[np.float64]:

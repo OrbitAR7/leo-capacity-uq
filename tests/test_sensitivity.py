@@ -120,3 +120,29 @@ def test_indices_do_not_depend_on_an_additive_constant():
     np.testing.assert_allclose(b.first, a.first, atol=1e-8)
     np.testing.assert_allclose(b.first_ci, a.first_ci, atol=1e-8)
     np.testing.assert_allclose(b.total, a.total, atol=1e-8)
+
+
+def test_shared_interaction_of_ishigami_pairs():
+    # Only x1 and x3 interact: the shared part is S_13 = S_T3, and zero for the other pairs.
+    design = sa.saltelli_design(3, 2**14, seed=11)
+    fa, fb, fab = sa.evaluate(sa.ishigami, design)
+    s13 = sa.ishigami_indices()[1][2]
+    est, ci = sa.shared_interaction(fa, fb, fab, 0, 2, n_boot=300, seed=1)
+    assert est == pytest.approx(s13, abs=0.02)
+    assert ci[0] <= s13 <= ci[1]
+    for g, h in ((0, 1), (1, 2)):
+        est, ci = sa.shared_interaction(fa, fb, fab, g, h, n_boot=300, seed=1)
+        assert abs(est) < 0.02 and ci[0] <= 0.0 <= ci[1]
+
+
+def test_first_order_sum_interval_of_additive_and_product_functions():
+    design = sa.saltelli_design(2, 2**13, seed=5)
+    fa, fb, fab = sa.evaluate(lambda u: u[:, 0] + u[:, 1], design)
+    r = sa.sobol_indices(fa, fb, fab, n_boot=300)
+    assert r.first_sum_ci[0] <= 1.0 <= r.first_sum_ci[1]
+    # A product of two centred inputs has no first-order effects at all.
+    fa, fb, fab = sa.evaluate(lambda u: (u[:, 0] - 0.5) * (u[:, 1] - 0.5), design)
+    r = sa.sobol_indices(fa, fb, fab, n_boot=300)
+    assert r.first_sum_ci[1] < 0.1
+    est, _ = sa.shared_interaction(fa, fb, fab, 0, 1, n_boot=100)
+    assert est == pytest.approx(1.0, abs=0.05)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Figures for the README, from the generated result tables.
 
-Reads results/hindcast_prior.csv, results/sobol_breakup_model.csv and
-results/sobol_mocat3.csv; writes PDF and PNG files to results/figures/.
+Reads results/hindcast_prior.csv and results/sobol_<rule>[_counts].csv for
+both collision rules; writes PDF and PNG files to results/figures/.
 
 Colours: categorical slots of a palette checked for colour-vision deficiency
 (adjacent pairs, light surface); every series also has its own marker or line
@@ -37,7 +37,8 @@ LABELS = {
     "solar_amplitude": "Solar-cycle amplitude",
     "explosion_rate": "Explosion rate",
     "lifetime": "Operational lifetime",
-    "disposal": "Disposal at end of life",
+    "disposal_constellation": "Disposal, constellation satellites",
+    "disposal_other": "Disposal, other satellites",
     "alpha_active": "Avoidance failure, debris",
     "alpha_active_pair": "Avoidance failure, satellites",
     "delta": "Disabling ratio (MOCAT-3 rule)",
@@ -80,8 +81,14 @@ def hindcast_figure():
         ax.set_title(title, fontsize=9.5, color=INK, loc="left")
         ax.set_ylabel("Objects", fontsize=8.5, color=INK2)
         style(ax)
-        ax.text(y[-1] + 0.8, obs[-1], "catalogue", fontsize=7.5, color=INK, va="center")
-        ax.text(y[-1] + 0.8, med[-1], "model median", fontsize=7.5, color=INK2, va="center")
+        # Keep the two end labels apart when the lines end close together.
+        gap = 0.07 * max(hi.max(), obs.max())
+        y_obs, y_med = obs[-1], med[-1]
+        if abs(y_obs - y_med) < gap:
+            mid = 0.5 * (y_obs + y_med)
+            y_obs, y_med = (mid + gap / 2, mid - gap / 2) if y_obs >= y_med else (mid - gap / 2, mid + gap / 2)
+        ax.text(y[-1] + 0.8, y_obs, "catalogue", fontsize=7.5, color=INK, va="center")
+        ax.text(y[-1] + 0.8, y_med, "model median", fontsize=7.5, color=INK2, va="center")
         ax.set_xlim(1957, 2033)
     for yr, lab in ((2007, "2007 ASAT test"), (2009, "2009 collision"), (2021, "2021 ASAT test")):
         axes[1].axvline(yr, color=INK2, linewidth=0.7, linestyle=":")
@@ -126,36 +133,41 @@ def total_index_figure():
         ax.set_xlabel("Total index", fontsize=8, color=INK2)
     axes[0].set_yticks(range(len(order)), [LABELS[i] for i in order], fontsize=8)
     fig.legend(loc="upper center", ncol=2, frameon=False, fontsize=8.5, bbox_to_anchor=(0.55, 1.03))
-    fig.suptitle("Sobol' total index of log fragment count at 100 years, by altitude band (95% bootstrap interval)",
+    fig.suptitle("Sobol' total index of log10(1 + fragment count) at 100 years, by altitude band (95% bootstrap interval)",
                  fontsize=9.5, color=INK, y=1.08)
     save(fig, "sobol_total_by_band")
 
 
 def interaction_figure():
-    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.6), sharey=True)
+    fig, axes = plt.subplots(2, 2, figsize=(9.0, 6.6), sharex=True, sharey=True)
     horizons = [50, 100, 200]
-    for ax, (rule, label) in zip(axes, RULES):
-        rows = sobol_rows(rule)
-        for k, band in enumerate(BANDS + ["total"]):
-            sums = []
-            for h in horizons:
-                out = f"log10N_{band}km_{h}yr" if band != "total" else f"log10N_total_{h}yr"
-                sums.append(sum(float(r["S1"]) for r in rows if r["output"] == out))
-            if band == "total":
-                ax.plot(horizons, sums, color=INK, linewidth=2.2, marker="o", markersize=6, label="all altitudes")
-            else:
-                ax.plot(horizons, sums, color=SERIES[k], linewidth=2, marker=MARKERS[k], markersize=6,
-                        markeredgecolor="white", markeredgewidth=0.6, label=f"{band} km")
-        ax.axhline(1.0, color=INK2, linewidth=0.8, linestyle=":")
-        ax.text(205, 1.003, "no interactions", fontsize=7, color=INK2, va="bottom", ha="right")
-        ax.set_title(label, fontsize=9.5, color=INK, loc="left")
-        ax.set_xticks(horizons)
-        ax.set_xlim(40, 210)
-        ax.set_ylim(0.8, 1.02)
-        ax.set_xlabel("Projection horizon [years]", fontsize=8.5, color=INK2)
-        style(ax)
-    axes[0].set_ylabel("Sum of first-order indices of log N", fontsize=8.5, color=INK2)
-    axes[0].legend(frameon=False, fontsize=7.5, loc="lower left")
+    scales = (("", "log10N", "log10(1 + N)"), ("_counts", "N", "the count N"))
+    for row, (suffix, prefix, scale_label) in enumerate(scales):
+        for col, (rule, label) in enumerate(RULES):
+            ax = axes[row, col]
+            rows = read(REPO / "results" / f"sobol_{rule}{suffix}.csv")
+            for k, band in enumerate(BANDS + ["total"]):
+                sums = []
+                for h in horizons:
+                    out = f"{prefix}_{band}km_{h}yr" if band != "total" else f"{prefix}_total_{h}yr"
+                    sums.append(sum(float(r["S1"]) for r in rows if r["output"] == out))
+                if band == "total":
+                    ax.plot(horizons, sums, color=INK, linewidth=2.2, marker="o", markersize=6, label="all altitudes")
+                else:
+                    ax.plot(horizons, sums, color=SERIES[k], linewidth=2, marker=MARKERS[k], markersize=6,
+                            markeredgecolor="white", markeredgewidth=0.6, label=f"{band} km")
+            ax.axhline(1.0, color=INK2, linewidth=0.8, linestyle=":")
+            ax.text(205, 1.01, "no interactions", fontsize=7, color=INK2, va="bottom", ha="right")
+            ax.set_title(f"{label}, indices of {scale_label}", fontsize=9.5, color=INK, loc="left")
+            ax.set_xticks(horizons)
+            ax.set_xlim(40, 210)
+            ax.set_ylim(0.0, 1.1)
+            style(ax)
+            if row == 1:
+                ax.set_xlabel("Projection horizon [years]", fontsize=8.5, color=INK2)
+        axes[row, 0].set_ylabel("Sum of first-order indices", fontsize=8.5, color=INK2)
+    axes[0, 0].legend(frameon=False, fontsize=7.5, loc="lower left")
+    fig.tight_layout()
     save(fig, "first_order_sum")
 
 
