@@ -23,7 +23,13 @@ from .catalogue import Catalogue, catalogue_epoch, leo_mask
 from .collisions import D, N, S
 from .shells import ShellGrid
 
-__all__ = ["Binned", "shell_index", "initial_population", "recent_launch_rates"]
+__all__ = ["Binned", "CONSTELLATION_NAMES", "shell_index", "initial_population", "recent_launch_rates",
+           "constellation_share", "is_constellation"]
+
+#: Name prefixes of the large broadband constellations whose satellites carry
+#: propulsion and are planned to leave orbit by manoeuvre: SpaceX Starlink,
+#: OneWeb, Amazon Kuiper, Qianfan and Guowang (catalogued as HULIANWANG).
+CONSTELLATION_NAMES = ("STARLINK", "ONEWEB", "KUIPER", "QIANFAN", "HULIANWANG")
 
 
 @dataclass(frozen=True)
@@ -79,6 +85,45 @@ def initial_population(satcat: Catalogue, grid: ShellGrid, date: np.datetime64) 
     return _bin(grid, np.where(on, species, -1), alt)
 
 
+def _recent_payloads(satcat: Catalogue, first_year: int, last_year: int):
+    ys = satcat.launched.astype("datetime64[Y]").astype(int) + 1970
+    pay = leo_mask(satcat) & (satcat.kind == "P") & (ys >= first_year) & (ys <= last_year)
+    return pay, pay & np.isnat(satcat.ended)
+
+
+def is_constellation(cat: Catalogue) -> NDArray[np.bool_]:
+    """Objects whose name starts with one of :data:`CONSTELLATION_NAMES`."""
+    upper = np.char.upper(cat.name.astype(str))
+    out = np.zeros(len(cat), dtype=bool)
+    for prefix in CONSTELLATION_NAMES:
+        out |= np.char.startswith(upper, prefix)
+    return out
+
+
+def constellation_share(satcat: Catalogue, grid: ShellGrid, first_year: int, last_year: int
+                        ) -> NDArray[np.float64]:
+    """Share of the payload launch stream in each shell that belongs to a large constellation.
+
+    Uses the payloads of :func:`recent_launch_rates` (launched into LEO in
+    ``first_year``..``last_year``, still in orbit, binned by current orbit),
+    so the share weights the launch rate per shell. Shells that receive no
+    payloads get share 0.
+
+    Returns
+    -------
+    ndarray, shape (K,)
+    """
+    _, alive = _recent_payloads(satcat, first_year, last_year)
+    k = shell_index(grid, 0.5 * (satcat.perigee_km + satcat.apogee_km))
+    con = is_constellation(satcat)
+    total = np.zeros(grid.n)
+    part = np.zeros(grid.n)
+    sel = alive & (k >= 0)
+    np.add.at(total, k[sel], 1.0)
+    np.add.at(part, k[sel & con], 1.0)
+    return np.divide(part, total, out=np.zeros(grid.n), where=total > 0)
+
+
 def recent_launch_rates(satcat: Catalogue, gcat: Catalogue, grid: ShellGrid, first_year: int, last_year: int
                         ) -> Binned:
     """Mean yearly launches into S (payloads) and D (rocket stages) per shell.
@@ -96,9 +141,7 @@ def recent_launch_rates(satcat: Catalogue, gcat: Catalogue, grid: ShellGrid, fir
     Returned rates are per year; N is zero.
     """
     years = last_year - first_year + 1
-    ys = satcat.launched.astype("datetime64[Y]").astype(int) + 1970
-    pay = leo_mask(satcat) & (satcat.kind == "P") & (ys >= first_year) & (ys <= last_year)
-    alive = pay & np.isnat(satcat.ended)
+    pay, alive = _recent_payloads(satcat, first_year, last_year)
     alt_s = 0.5 * (satcat.perigee_km + satcat.apogee_km)
     k = shell_index(grid, alt_s[alive])
     x = np.zeros((3, grid.n))

@@ -73,6 +73,35 @@ def test_recent_launch_rates(cats):
     assert r.x[N].sum() == 0
 
 
+def test_constellation_share(cats, tmp_path):
+    s, _ = cats
+    grid = ShellGrid.uniform(200, 1000, 8)
+    assert scenario.constellation_share(s, grid, 2000, 2001).sum() == 0  # payload "A" is not a constellation
+    rows = CELESTRAK.splitlines()
+    rows += ["STARLINK-1007,2000-003A,20,PAY,+,US,2000-03-01,AFETR,,95,53,495,485,,,EA,ORB",
+             "starlink-1008,2000-003B,21,PAY,+,US,2000-03-01,AFETR,,95,53,495,485,,,EA,ORB",
+             "ONEWEB-0012,2000-004A,22,PAY,+,UK,2000-04-01,AFETR,,110,88,1210,1190,,,EA,ORB"]
+    f = tmp_path / "with_constellations.csv"
+    f.write_text("\n".join(rows) + "\n")
+    s2 = c.load_celestrak(f)
+    assert list(scenario.is_constellation(s2)) == [False, False, False, False, True, True, True]
+    share = scenario.constellation_share(s2, grid, 2000, 2001)
+    assert share[2] == pytest.approx(2 / 3)  # A and two Starlinks at 485-495 km
+    assert share[7] == 0  # OneWeb at 1200 km is outside this grid
+    assert np.count_nonzero(share) == 1
+
+
+def test_projection_disposal_weights_the_two_inputs_by_constellation_share():
+    grid = ShellGrid.uniform(200, 400, 4)
+    share = np.array([0.0, 0.25, 1.0, 0.5])
+    setup = projection.Setup(grid, np.zeros((3, 4)), np.zeros(4), np.zeros(4), constellation_share=share)
+    v = dict(NOMINAL, disposal_constellation=0.95, disposal_other=0.55)
+    np.testing.assert_allclose(projection.parameters(setup, v).disposal_fraction,
+                               [0.55, 0.65, 0.95, 0.75])
+    plain = projection.Setup(grid, np.zeros((3, 4)), np.zeros(4), np.zeros(4))
+    np.testing.assert_allclose(projection.parameters(plain, v).disposal_fraction, 0.55)
+
+
 # ------------------------------------------------------------- projection
 
 NOMINAL = {i.name: i.nominal for i in priors.PROJECTION_INPUTS}

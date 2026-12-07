@@ -54,7 +54,7 @@ with
 | λ_{S,k}, λ_{D,k} | launches into S and D (rocket bodies) | yr⁻¹ |
 | e_{s,k} | external sources, such as dated fragmentation events | yr⁻¹ |
 | τ | operational lifetime | yr |
-| P_M | fraction of satellites disposed of (removed) at end of life | – |
+| P_M | fraction of satellites disposed of (removed) at end of life; one value, or one per shell (P_M,k) | – |
 | d_{s,k} | drag rate coefficient, Section 5 | yr⁻¹ |
 | ε | explosion probability per derelict per year | yr⁻¹ |
 | n_x | fragments per explosion, Section 7 | – |
@@ -130,7 +130,7 @@ Hand-checked cases (`tests/test_breakup.py`):
 
 ## 7. Explosions
 
-Each derelict explodes with probability ε per year. An explosion removes it and creates n_x = 6 S_x L_c^−1.6 fragments (Krisko 2011, Eq. 1), where S_x is the empirical scaling factor, between 0.1 and 1 depending on body type. Rocket bodies and satellites are not yet separate species, so one ε and one S_x apply to all derelicts.
+Each derelict explodes with probability ε per year. An explosion removes it and creates n_x = 6 S_x L_c^−1.6 fragments (Krisko 2011, Eq. 1), where S_x is the empirical scaling factor, between 0.1 and 1 depending on body type. Rocket bodies and satellites are not yet separate species, so one ε and one S_x = 1 (the rocket-body value, 238.9 fragments ≥ 10 cm) apply to all derelicts, including dead payloads. Fragment counts are also multiplied by the uncertain fragment scale, so the catalogue constrains only the product of ε and the fragments per explosion.
 
 ## 8. Constants and parameters
 
@@ -170,15 +170,16 @@ The same species masses, radii and C_D are used in the projections and the hindc
 - Lowest shell: 3.67×10⁶ satellites against their "about 3.5 million".
 - The equilibrium is asymptotically stable. The largest real eigenvalue is −0.0044 yr⁻¹, with complex pairs of negative real part, as in their Figs. 6-7. They report one complex pair; we find two.
 - Profiles: capacity falls monotonically with altitude. Derelicts peak at 460-500 km. Debris has one peak near 250 km and a higher one near 740 km. All three match the shapes described for their Figs. 3-4.
-- Across χ̄ = 1-20%, our satellite totals are a steady 0.80-0.83 of theirs.
+- Across χ̄ = 1-20%, our satellite totals are a steady 0.80-0.83 of theirs. Debris is less close: 1.30, 0.91, 1.70 times theirs at χ̄ = 1, 7 and 20%. At 35% and 50% the satellite ratio falls to 0.71 and 0.54 (item 3 below). The agreement is therefore within about 20% in satellites up to χ̄ = 20%, and within a factor of 1.7 in debris.
 
 **Differences, and their likely causes:**
 
-1. *The steady 20% shortfall in satellites.* The paper does not state its shell volume formula, the Earth radius in √(μR), or whether its radius r in σ = (r_i + r_j)² is b/2 or b. We use exact spherical-shell volumes, R_E + h̄, and r = b/2. With r = b, the shell at 812.5 km has no equilibrium even at the 10 per year lower bound, while the paper reports 130 launches per year there. So r = b is inconsistent with their results, and b/2 is the reading kept. A greedy top-down solve and a global swarm optimum also need not coincide when the cap binds.
+1. *The steady 20% shortfall in satellites.* The paper does not state its shell volume formula, the Earth radius in √(μR), or whether its radius r in σ = (r_i + r_j)² is b/2 or b. We use exact spherical-shell volumes, R_E + h̄, and r = b/2. The paper's own areas support b/2: π (1.49/2)² = 1.744 m² against its A = 1.741 m². (With r = b, the shell at 812.5 km also has no equilibrium even at the 10 per year lower bound, while the paper reports 130 launches per year there.) A greedy top-down solve and a global swarm optimum also need not coincide when the cap binds.
 2. *Lowest-shell collisions:* 1.6×10⁴ per year against their 5×10⁴. Their count may include disabling events, which at δ = 10 outnumber lethal S–N collisions ten to one, or count ordered pairs. The paper does not define the quantity plotted in its Fig. 5.
 3. *χ̄ = 35% and 50%.* Our capacity stops growing: 1.61×10⁷ and 1.57×10⁷, against their 2.27×10⁷ and 2.91×10⁷. One and two shells near 700 km reach a fold, where the stable and unstable equilibria meet, before the shortfall reaches χ̄. Past the fold no equilibrium exists. At the fold the largest eigenvalue is 0 to rounding. The paper does not report folds. Either its optimiser accepted points beyond them, or a modelling difference moves them. This bears directly on the threshold question and will be revisited in the bifurcation analysis.
 4. *Top boundary.* The paper sets D_{h+1} = D_h and N_{h+1} = N_h for the top shell. Read as inflow from a virtual shell above holding the same population (`top_shell_mirror`), the top shell has no equilibrium even at 10 launches per year, against their 70. The comparison therefore uses no inflow from above 900 km.
-5. *Outcome rule.* With this repository's breakup-model rule and the same inputs, satellite capacity rises to 2.8×10⁷ and debris to 2.6×10⁷. MOCAT-3 disables satellites through δ = 10 at ten times the lethal rate, which removes satellites from S much faster. The breakup-model rule makes every fragment strike on a satellite catastrophic, producing 296.6 fragments instead of 116. The collision outcome rule therefore changes the debris equilibrium by a factor of about 50. It is a structural assumption that the sensitivity study has to carry.
+5. *The paper's own equations differ on one term.* Its Γ matrix (Eq. 8) puts α on the D-N collision term, while Eq. 18 and Table 1 do not. The code follows Eq. 18.
+6. *Outcome rule.* With this repository's breakup-model rule and the same inputs, satellite capacity rises to 2.8×10⁷ and debris to 2.6×10⁷. MOCAT-3 disables satellites through δ = 10 at ten times the lethal rate, which removes satellites from S much faster. The breakup-model rule makes every fragment strike on a satellite catastrophic, producing 296.6 fragments instead of 116. The collision outcome rule therefore changes the debris equilibrium by a factor of about 50. It is a structural assumption that the sensitivity study has to carry.
 
 ## 10. What a rate-equation model leaves out
 
@@ -210,7 +211,7 @@ The model tracks expected counts in altitude shells. It cannot represent:
 **Checks** (`scripts/catalogue_history.py`, `tests/test_catalogue.py`):
 
 - All 69,998 SATCAT numbers below 70,000 are in GCAT. Launch dates agree within a day for 99.0% of them, reentry dates for 93.9%.
-- Counts agree with ESA's end-2025 LEO tally within 2.4% (payloads, rocket bodies) and 3.8% (debris, after excluding 485 objects GCAT marks as not tracked recently).
+- Counts agree with ESA's end-2025 LEO tally within 2.4% (payloads, rocket bodies) and 3.8% (debris, after excluding 485 objects GCAT marks as not tracked recently, status OX; with them the excess is 9.1%). Only this one year is compared with an independent tally; the reports in `data/reports` give no yearly table for earlier years. The hindcast's observed debris series keeps the OX objects, so in 2025 it is about 5% above the series that passed the check.
 - 2025 reentries agree within 5%, and the NASA box score of 4 August 2026 within 2.8%.
 - ESA's count of rocket bodies added in LEO in 2025 (286) is 2.6 times SATCAT's (110), which is not explained.
 
@@ -222,7 +223,9 @@ The model tracks expected counts in altitude shells. It cannot represent:
 - **Launches:** the 2021-2025 mean per year, held constant.
   - Payloads are spread over shells in proportion to the current orbits of those still in orbit. GCAT's early-operations orbit is the insertion orbit for constellation satellites, about 280 km, far below their operating shells.
   - Rocket stages use GCAT's orbit.
-- **Solar activity:** f(t) = s (1 + A cos(2π(t + 1)/11)), with t in years from 2026.0, so solar maximum falls at the start of 2025.
+  - **Constellation share.** Payloads whose names start with STARLINK, ONEWEB, KUIPER, QIANFAN or HULIANWANG (Guowang) are counted as large-constellation satellites (`scenario.CONSTELLATION_NAMES`). These are the broadband constellations whose satellites carry propulsion and are planned to leave orbit by manoeuvre. They are 77% of the 2,811 LEO payloads a year launched in 2021-2025 and 83% of those still in orbit, which set the spread over shells. The share c_k in each shell is taken from the same payloads still in orbit (`scenario.constellation_share`). It is 0.75 or more in five of the six shells from 200 to 500 km and in those from 1,050 to 1,250 km, and below 0.25 in seven of the ten shells from 500 to 1,000 km. Other systems ESA counts as constellations, such as Planet's Flock and Swarm's SpaceBEE, have no propulsion for disposal and are counted with the other payloads.
+  - **Disposal by shell.** P_M,k = c_k P_M,con + (1 − c_k) P_M,other. The two kinds of satellite share a lifetime and collision properties, so while the mix in each shell follows the launch stream this is the same as tracking them as separate species. The present population's mix differs from the launch stream's, but it is replaced within one lifetime (5-10 years).
+- **Solar activity:** f(t) = s (1 + A cos(2π(t + 1)/11)), with t in years from 2026.0, so solar maximum falls at the start of 2025. The mean of f over a cycle is s for every amplitude A, and drag is linear in f, so A cannot change the long-run mean decay. That A has almost no effect on 50-200-year counts follows from this form; it is not a finding about the atmosphere. Real cycle-averaged density depends on the amplitude because density is convex in F10.7; putting the amplitude on F10.7 and mapping it through a density model would capture that.
 - **Outputs**, at 50, 100 and 200 years:
   - log₁₀(1 + N) in five altitude bands (200-500, 500-700, 700-900, 900-1200, 1200-2000 km) and in total;
   - the time for the total fragment count to double, censored at 200 years.
@@ -230,10 +233,12 @@ The model tracks expected counts in altitude shells. It cannot represent:
 
 ## 13. Input ranges before calibration
 
-`priors.py` lists every uncertain input with its range, scale (uniform on the value or on its logarithm) and basis. The ranges are tabulated in `results/sobol_breakup_model.md`. Two have a published basis:
+`priors.py` lists every uncertain input with its range, scale (uniform on the value or on its logarithm) and basis. The ranges are tabulated in `results/sobol_breakup_model.md`. Three have a basis in data:
 
-- the end-of-life disposal fraction, 0.85-0.99, from ESA's report (88-99% for payloads under 1000 kg since 2020);
-- the explosion rate, 10⁻⁵ to 10⁻³ per derelict per year, scaled from ESA's 9.8 non-deliberate fragmentations a year.
+- **Explosion rate, 2×10⁻⁴ to 6×10⁻⁴ per derelict per year (log-uniform).** GCAT lists 205 catalogued fragments a year in 2006-2025 (186 in the first decade, 224 in the second) from LEO breakups other than weapons tests and collisions, grouped by parent and separation day. A modelled explosion gives n_x = 238.9 fragments. The grid holds D = 2,736 derelicts at the end of 2025, and 2,373 on average over 2006-2025 in the hindcast at mid-range inputs. So ε = F / (n_x D) = 3.1×10⁻⁴ to 3.6×10⁻⁴. The range is widened by a factor of about 1.7 either way: upward for fragments never catalogued, downward for more passivation. An earlier version of this study used 10⁻⁵ to 10⁻³, scaled from ESA's 9.8 non-deliberate fragmentations a year in all orbits (ESA 2026, p. 5). Most of those events are small (the median LEO breakup group of 2006-2025 in GCAT has two or three catalogued pieces, depending on the grouping), while each modelled explosion is a full breakup-model event, so that range reached about 650 fragments a year, three times the record. It is kept only as a sensitivity case (`priors.EXPLOSION_RATE_WIDE`, `results/sobol_breakup_model_wide_explosion.md`).
+- **Disposal fractions, P_M,con 0.85 to 0.99 and P_M,other 0.5 to 0.99 (uniform).** P_M is the fraction of satellites removed by a manoeuvre at end of life; the rest stay as derelicts and decay by drag. It is split in two because the launch stream is dominated by constellations that de-orbit as routine, while ESA's measured rates describe all payloads.
+  - *Large constellations.* McDowell's constellation statistics (`mcdowell2026constellations`, data of 6 December 2026) give the end states of every Starlink, OneWeb and Qianfan satellite. Of the Starlink satellites that reached their operating shell and later ended operations, 1,941 were lowered for disposal or are being lowered, and 169 failed and decayed without control: 0.92 removed by manoeuvre. Counting also the 182 that failed before reaching their shell gives 0.85. OneWeb has 8 removed of 11 (6 lowered, 2 being lowered; 3 failed), a small sample. Qianfan has 22 failed in orbit and none disposed of yet, but it is under 1% of the 2021-2025 launch stream. ESA (2026, Fig. 6.6) finds about 1% of constellation payloads that reached end of life since 2020 left in non-compliant orbits, but that counts natural decay as compliance, so it bounds the failure rate only from below. The range is 0.85 to 0.99. The lower end is the Starlink record with early losses counted as failures; the upper end allows the record to improve towards the near-100% ESA says will be needed. ESA's common target of 90% is not used as the floor, because the record falls short of it once early losses are counted. Operators' own figures were not used: SpaceX's semiannual reports to the FCC were not read in the original.
+  - *Other payloads.* ESA (2026, p. 6) reports that over the last decade 5-50% of payloads ending their mission in LEO orbits that do not decay within 25 years disposed of themselves successfully, and that only 54% of payloads above 1000 kg are set to leave orbit within 25 years. 90% is the common target, and the report says near 100% will be needed. The range runs from 0.5 to 0.99. ESA's 88-99% for payloads below 1000 kg is natural compliance, meaning orbits low enough to decay within 25 years; in this model that is drag acting on derelicts, so using it as P_M would count the same decay twice. This range still covers every non-constellation payload, including those with no propulsion, for which the measured rate is near the bottom of ESA's span or zero.
 
 The others are assumed spans around the MOCAT-3 values or around the exponential table, and say so. They set the scale of the indices in Section 14, and the calibration will revisit them.
 
@@ -244,7 +249,9 @@ The others are assumed spans around the MOCAT-3 values or around the exponential
 - **Design.** Saltelli et al. (2010): matrices A and B of N rows from a scrambled Sobol' sequence in 2d dimensions, and A_B^(i) equal to A with column i (or a group of columns) taken from B.
 - **First-order index:** S_i = mean(f_B (f_{A_B^(i)} − f_A)) / V, estimator (b) of Saltelli et al. (2010), Table 2.
 - **Total index:** S_Ti = mean((f_A − f_{A_B^(i)})²) / (2V), Jansen's estimator (f).
-- **Variance and intervals.** V is the variance of the pooled f_A and f_B. Intervals are percentile bootstrap over rows.
+- **Variance and intervals.** V is the variance of the pooled f_A and f_B. Intervals are percentile bootstrap over rows. Resampling rows ignores the stratification of the scrambled Sobol' sequence, so the intervals are conservative rather than wrong; on Ishigami they cover the analytic values at every N and seed tried.
+- **Shared interaction of two inputs:** S_Ti + S_Tj − S_T{ij}, the share of variance in terms that involve both i and j. S_T{ij} = mean((f_{A_B^(i)} − f_{A_B^(j)})²) / (2V), because the two rows share every column except i and j. It needs no extra model runs. On Ishigami it recovers S₁₃ = 0.244 and zero for the other pairs.
+- **Output scale.** Fragment outputs are analysed both as log₁₀(1 + N) and as N. The log scale measures relative change and turns a product of inputs into a sum, so it hides multiplicative interactions; the count scale measures absolute change and shows them. Both are reported.
 - **Groups.** Groups of columns are supported. When the calibrated parameters are sampled jointly from a posterior, they will enter as one group, which keeps the indices valid for correlated inputs inside the group.
 - **Screening.** Morris (1991) elementary effects on a 4-level grid, summarised by μ* (Campolongo, Cariboni and Saltelli 2007) and σ.
 - **Validation.** On the Ishigami function, every analytic index lies inside its 95% bootstrap interval at N = 2¹⁴, with absolute errors below 0.02. Morris recovers the exact effects of a linear function and separates linear, non-linear and interacting inputs (`tests/test_sensitivity.py`).
@@ -260,6 +267,7 @@ The study runs separately under each collision outcome rule. The rule changes ou
 - **Debris and mission-related objects,** injected at their separation dates and early-operations altitudes. The exception is fragments of breakups with fewer than 50 catalogued pieces, which the explosion rate stands for.
 - **Solar activity:** density varies as s (F10.7 / mean F10.7)^k with the yearly mean observed F10.7.
 - **Disposal fraction:** moves linearly from a historical value (to 2000) to a recent one (from 2015).
+- **Explosion rate:** here it stands only for breakups with fewer than 50 catalogued pieces, whose fragments are not injected: 41.5 a year in 1970-1989, 26.1 in 1990-2005 and 42.5 in 2006-2025. With 238.9 fragments per explosion and the derelicts of a run at mid-range inputs, that is ε = 1.9×10⁻⁴, 5.8×10⁻⁵ and 7.5×10⁻⁵, so the hindcast range is 4×10⁻⁵ to 2×10⁻⁴, not the projection's.
 
 `scripts/hindcast_prior.py` samples the input ranges (`hindcast.HINDCAST_INPUTS`) and compares year-end LEO stocks with GCAT's. Collisions on top of the injected debris double-count the one catalogued accidental collision, which is in the injected forcing. The expected number of modelled collisions before 2025 is small, so the effect is minor.
 
@@ -276,4 +284,4 @@ Keys refer to `docs/references.bib`.
 - Behera, Gopalan and Honnappa 2026 (`behera2026stochastic`); Choi, Dhara and Honnappa 2026 (`choi2026narrow`)
 - Saltelli et al. 2010 (`saltelli2010`); Jansen 1999 (`jansen1999`); Morris 1991 (`morris1991`); Campolongo, Cariboni and Saltelli 2007 (`campolongo2007`); Ishigami and Homma 1990 (`ishigami1990`), all not yet verified
 - Chandramouli and Shockley 2025 (`chandramouli2025das`); Somma, Lewis and Colombo 2018 (`somma2018launch`, not yet verified); Dolado-Pérez, Revelin and Di-Costanzo 2015 (`dolado2015sensitivity`); Ashley et al. 2024 (`ashley2024parameters`); Gopalan and Honnappa 2026 (`gopalan2026gravity`)
-- ESA Space Debris Office 2026 (`esa2026environment`); NASA Orbital Debris Quarterly News 30(3) 2026 (`odqn2026v30i3`); McDowell GCAT (`mcdowell2020gcat`)
+- ESA Space Debris Office 2026 (`esa2026environment`); NASA Orbital Debris Quarterly News 30(3) 2026 (`odqn2026v30i3`); McDowell GCAT (`mcdowell2020gcat`) and constellation statistics (`mcdowell2026constellations`)

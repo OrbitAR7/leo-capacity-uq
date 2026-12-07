@@ -174,6 +174,11 @@ def test_largest_leo_breakups_are_found(real):
 
 
 def test_esa_end_2025_leo_counts(real):
+    """One year only: no independent yearly tally for earlier years is in data/reports.
+
+    Debris passes after excluding GCAT status OX (not tracked recently, 485
+    objects); with them it is 9.1% above ESA. The hindcast keeps them.
+    """
     # ESA Space Environment Report 2026, Table 3.1 (LEO row): PL 14906, RB 957,
     # fragmentation, debris and mission-related objects 9152.
     s, g = real

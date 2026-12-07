@@ -8,6 +8,13 @@ Outputs of :func:`run`, in the order of :func:`output_names`:
 - the time for the total number of fragments to double [yr], set to the
   run length when it does not double (censored).
 
+End-of-life disposal in shell k is P_M,k = c_k P_con + (1 - c_k) P_other,
+where c_k is the share of the payload launch stream into shell k that belongs
+to a large constellation (:func:`leo_capacity_uq.scenario.constellation_share`).
+Both kinds of satellite have the same lifetime and collision properties, so
+when the mix in each shell follows the launch stream this equals tracking the
+two kinds separately.
+
 The density multiplier is f(t) = s (1 + A cos(2 pi (t + 1) / 11)), with t in
 years from 1 January 2026, which puts the last solar maximum at the start of
 2025 and repeats it every 11 years.
@@ -46,6 +53,9 @@ class Setup:
         Initial population.
     launch_S, launch_D : ndarray, shape (K,)
         Constant launch rates [1/yr].
+    constellation_share : ndarray, shape (K,), optional
+        Share c_k of the payload launch stream that belongs to a large
+        constellation; zero everywhere if not given.
     rule : str
         Collision outcome rule.
     species : Species
@@ -60,6 +70,7 @@ class Setup:
     x0: NDArray[np.float64]
     launch_S: NDArray[np.float64]
     launch_D: NDArray[np.float64]
+    constellation_share: NDArray[np.float64] | None = None
     rule: str = "breakup_model"
     species: m.Species = MOCAT3_SPECIES
     years: float = 200.0
@@ -78,9 +89,11 @@ def parameters(setup: Setup, v: dict[str, float]) -> m.ModelParameters:
     sp = setup.species
     species = replace(sp, ballistic_m2_kg=(sp.ballistic_m2_kg[0], v["ballistic_D"], v["ballistic_N"]))
     s, a = v["density_scale"], v["solar_amplitude"]
+    c = np.zeros(setup.grid.n) if setup.constellation_share is None else np.asarray(setup.constellation_share)
+    disposal = c * v["disposal_constellation"] + (1.0 - c) * v["disposal_other"]
     return m.ModelParameters(
         shells=setup.grid, species=species, launch_S=setup.launch_S, launch_D=setup.launch_D,
-        lifetime_yr=v["lifetime"], disposal_fraction=v["disposal"],
+        lifetime_yr=v["lifetime"], disposal_fraction=disposal,
         alpha_active=v["alpha_active"], alpha_active_pair=v["alpha_active_pair"],
         explosion_rate_per_yr=v["explosion_rate"], fragment_scale=v["fragment_scale"],
         collision_rule=setup.rule, mocat3_delta=v.get("delta", 10.0),

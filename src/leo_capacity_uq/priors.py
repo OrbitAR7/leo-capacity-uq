@@ -15,7 +15,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
-__all__ = ["Input", "PROJECTION_INPUTS", "MOCAT3_DELTA", "to_physical"]
+__all__ = ["Input", "PROJECTION_INPUTS", "MOCAT3_DELTA", "EXPLOSION_RATE_WIDE", "to_physical"]
 
 
 @dataclass(frozen=True)
@@ -71,15 +71,32 @@ PROJECTION_INPUTS: tuple[Input, ...] = (
           "values."),
     Input("solar_amplitude", "Solar-cycle density amplitude A in 1 + A cos(...)", 0.3, 0.8, "lin", "-",
           "Assumed: a maximum-to-minimum density ratio between about 2 and 9 at a few hundred kilometres."),
-    Input("explosion_rate", "Explosion probability per derelict per year", 1e-5, 1e-3, "log", "1/yr",
-          "ESA Space Environment Report 2026, p. 4: 9.8 non-deliberate fragmentations per year in all orbits over "
-          "the last two decades, 0.4 per year excluding systematic and unexplained events; divided by the few "
-          "thousand derelicts in LEO this spans roughly 1e-4 to 2e-3. The range is shifted down for passivation."),
+    Input("explosion_rate", "Explosion probability per derelict per year", 2e-4, 6e-4, "log", "1/yr",
+          "Derived from the catalogue: GCAT lists 205 catalogued fragments a year in 2006-2025 (186 in 2006-2015, "
+          "224 in 2016-2025) from LEO breakups other than weapons tests and collisions. Each modelled explosion "
+          "gives 238.9 fragments >= 10 cm, and the grid holds 2,736 derelicts at the end of 2025 (2,373 on average over "
+          "2006-2025 in the hindcast at mid-range inputs), so the rate is F / (238.9 D) = 3.1e-4 to 3.6e-4. Widened to 2e-4 to 6e-4 for fragments "
+          "never catalogued (upward) and for more passivation (downward). The catalogue constrains the product of "
+          "this rate and the fragments per explosion."),
     Input("lifetime", "Operational lifetime of satellites", 5.0, 10.0, "lin", "yr",
           "MOCAT-3 uses 5 yr (D'Ambrosio et al. 2022, Table 2); 10 yr is an assumed upper value."),
-    Input("disposal", "Fraction of satellites disposed of at end of life, P_M", 0.85, 0.99, "lin", "-",
-          "ESA Space Environment Report 2026, p. 4: 88-99% of payloads below 1000 kg reaching end of mission "
-          "in LEO since 2020 are in orbits that meet the 25-year rule."),
+    Input("disposal_constellation", "Fraction of large-constellation satellites removed by a manoeuvre at end of "
+          "life, P_M,con", 0.85, 0.99, "lin", "-",
+          "McDowell's constellation statistics (planet4589.org/space/con, data of 6 Dec 2026): of the Starlink "
+          "satellites that reached their operating shell and later ended operations, 1,941 were lowered or are being "
+          "lowered for disposal and 169 failed and decayed without control (0.92); counting the 182 that failed "
+          "before reaching their shell as failures as well gives 0.85. OneWeb: 8 of 11 (a small sample at 1,200 km). "
+          "Qianfan: 22 satellites failed in orbit, none disposed of yet. ESA Space Environment Report 2026, Fig. 6.6: "
+          "about 1% of constellation payloads that reached end of life since 2020 were left in non-compliant orbits. "
+          "Lower end 0.85 (the record above, Starlink dominating the launch stream); upper end 0.99."),
+    Input("disposal_other", "Fraction of other satellites removed by a manoeuvre at end of life, P_M,other",
+          0.5, 0.99, "lin", "-",
+          "ESA Space Environment Report 2026, p. 6: over the last decade 5-50% of payloads ending their mission in "
+          "LEO orbits that do not decay within 25 years disposed of themselves successfully, and only 54% of "
+          "payloads above 1000 kg are set to leave orbit within 25 years; 90% is the common target, and near 100% "
+          "is what the report says will be needed. Lower end 0.5, upper end 0.99. The report's 88-99% for payloads "
+          "below 1000 kg is natural compliance (orbits low enough to decay), which this model represents by drag "
+          "on the derelicts, not by P_M."),
     Input("alpha_active", "Fraction of collisions with derelicts or fragments not avoided, alpha", 0.02, 0.5, "log", "-",
           "Assumed: around the MOCAT-3 value 0.2 (D'Ambrosio et al. 2022, Table 2)."),
     Input("alpha_active_pair", "Fraction of collisions between active satellites not avoided, alpha_SS",
@@ -90,6 +107,14 @@ PROJECTION_INPUTS: tuple[Input, ...] = (
 #: Used only with the MOCAT-3 outcome rule.
 MOCAT3_DELTA = Input("delta", "Disabling-to-lethal ratio, delta (MOCAT-3 rule only)", 2.0, 20.0, "log", "-",
                      "Assumed: around the MOCAT-3 value 10 (D'Ambrosio et al. 2022, Table 2).")
+
+
+#: Sensitivity case only: the two-decade explosion range used before the rate was
+#: derived from the catalogue. It shows how much the ranking depends on that range.
+EXPLOSION_RATE_WIDE = Input(
+    "explosion_rate", "Explosion probability per derelict per year (wide sensitivity case)", 1e-5, 1e-3, "log", "1/yr",
+    "Sensitivity case: ESA Space Environment Report 2026, p. 5, 9.8 non-deliberate fragmentations a year in all "
+    "orbits, most of them small, divided by the few thousand derelicts in LEO, then shifted down for passivation.")
 
 
 def to_physical(u: NDArray[np.float64], inputs: tuple[Input, ...]) -> NDArray[np.float64]:

@@ -91,6 +91,8 @@ class Catalogue:
         identifier of the S catalogue.
     piece : ndarray of str
         International designator (e.g. "2007-001A" or "1957 ALP 1").
+    name : ndarray of str
+        Object name (SATCAT OBJECT_NAME, GCAT Name), e.g. "STARLINK-1007".
     kind : ndarray of str
         "P", "R", "C", "D" or "U".
     subtype : ndarray of str
@@ -120,6 +122,7 @@ class Catalogue:
 
     number: NDArray[np.int64]
     piece: NDArray[np.str_]
+    name: NDArray[np.str_]
     kind: NDArray[np.str_]
     subtype: NDArray[np.str_]
     launched: NDArray[np.datetime64]
@@ -166,6 +169,7 @@ def load_celestrak(path: str | Path) -> Catalogue:
         for r in csv.DictReader(fh):
             cols["number"].append(int(r["NORAD_CAT_ID"]))
             cols["piece"].append(r["OBJECT_ID"])
+            cols["name"].append(r["OBJECT_NAME"].strip())
             cols["kind"].append(_CELESTRAK_KIND.get(r["OBJECT_TYPE"], "U"))
             cols["subtype"].append("")
             cols["launched"].append(_date(r["LAUNCH_DATE"]))
@@ -202,6 +206,7 @@ def load_gcat(path: str | Path) -> Catalogue:
             typ = f[idx["Type"]]
             cols["number"].append(int(jcat[1:]) if jcat[:1] == "S" and jcat[1:].isdigit() else -1)
             cols["piece"].append(f[idx["Piece"]].strip())
+            cols["name"].append(f[idx["Name"]].strip())
             cols["kind"].append(typ[:1])
             cols["subtype"].append(typ[3:4].strip() if len(typ) > 3 else "")
             launched = parse_vague_date(f[idx["LDate"]])
@@ -224,6 +229,7 @@ def _arrays(cols: dict[str, list]) -> Catalogue:
     return Catalogue(
         number=np.array(cols["number"], dtype=np.int64),
         piece=np.array(cols["piece"], dtype=str),
+        name=np.array(cols["name"], dtype=str),
         kind=np.array(cols["kind"], dtype=str),
         subtype=np.array(cols["subtype"], dtype=str),
         launched=np.array(cols["launched"], dtype="datetime64[D]"),

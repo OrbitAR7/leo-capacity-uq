@@ -194,6 +194,8 @@ def test_invalid_inputs_rejected():
     with pytest.raises(ValueError):
         m.SourceSinkModel(params(disposal_fraction=1.5))
     with pytest.raises(ValueError):
+        m.SourceSinkModel(params(disposal_fraction=[0.5, 0.9]))
+    with pytest.raises(ValueError):
         m.SourceSinkModel(params(launch_S=[1.0, 2.0]))
     with pytest.raises(ValueError):
         m.SourceSinkModel(params(collision_rule="other"))

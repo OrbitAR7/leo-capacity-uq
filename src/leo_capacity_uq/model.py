@@ -15,7 +15,7 @@ Rate equations (all terms per shell k; full statement and dimension checks in
 - launches lambda_S(t), lambda_D(t) into S and D, plus optional external
   sources (for example dated fragmentation events);
 - end of operational life after tau_op: S leaves at S/tau_op; a fraction P_M
-  is disposed of (removed) and the rest becomes D;
+  (one value, or one per shell) is disposed of (removed) and the rest becomes D;
 - drag: species s leaves shell k at rate d_sk x_sk and enters shell k-1, with
   d_sk = |da/dt| / width_k and da/dt = -rho(h_k) f(t) B_s sqrt(mu (R + h_k));
   objects leaving the lowest shell are removed. Active satellites can be
@@ -113,8 +113,9 @@ class ModelParameters:
         Additional sources [objects/yr], e.g. dated fragmentation events.
     lifetime_yr : float
         Operational lifetime tau_op [yr].
-    disposal_fraction : float or callable t -> float
-        P_M, fraction of satellites removed at end of life.
+    disposal_fraction : float, array of shape (K,) or callable t -> float
+        P_M, fraction of satellites removed at end of life, for all shells or
+        per shell.
     v_rel_km_s : float
         Mean relative collision speed [km/s].
     alpha_active_pair, alpha_active : float
@@ -153,7 +154,7 @@ class ModelParameters:
     launch_D: ArrayLike | Rates | None = None
     external: Rates | None = None
     lifetime_yr: float = 5.0
-    disposal_fraction: float | Callable[[float], float] = 0.95
+    disposal_fraction: float | ArrayLike | Callable[[float], float] = 0.95
     v_rel_km_s: float = 10.0
     alpha_active_pair: float = 0.01
     alpha_active: float = 0.2
@@ -206,8 +207,12 @@ class SourceSinkModel:
         p = params
         if p.lifetime_yr <= 0:
             raise ValueError("lifetime_yr must be positive")
-        if not callable(p.disposal_fraction) and not 0.0 <= p.disposal_fraction <= 1.0:
-            raise ValueError("disposal_fraction must be in [0, 1]")
+        if not callable(p.disposal_fraction):
+            pm = np.asarray(p.disposal_fraction, dtype=float)
+            if pm.ndim not in (0, 1) or (pm.ndim == 1 and pm.shape != (p.shells.n,)):
+                raise ValueError(f"disposal_fraction must be a number or have shape ({p.shells.n},)")
+            if not np.all((pm >= 0.0) & (pm <= 1.0)):
+                raise ValueError("disposal_fraction must be in [0, 1]")
         self.params = p
         self.shells = p.shells
         self.K = K = p.shells.n
@@ -270,10 +275,13 @@ class SourceSinkModel:
         f = self.params.density_factor
         return self._drag_base if f is None else self._drag_base * float(f(t))
 
-    def disposal(self, t: float) -> float:
-        """Disposal fraction P_M at time t."""
+    def disposal(self, t: float) -> float | NDArray[np.float64]:
+        """Disposal fraction P_M at time t (a number, or one value per shell)."""
         d = self.params.disposal_fraction
-        return float(d(t)) if callable(d) else d
+        if callable(d):
+            return float(d(t))
+        d = np.asarray(d, dtype=float)
+        return float(d) if d.ndim == 0 else d
 
     def top_inflow_rates(self, t: float) -> NDArray[np.float64]:
         """Coefficient of the drag inflow into the top shell [1/yr], shape (3,).
@@ -384,7 +392,7 @@ class SourceSinkModel:
             self.launches(t).sum(),
             0.0 if ext is None else ext.sum(),
             float(self.top_inflow_rates(t) @ x[:, -1]),
-            self.disposal(t) * x[S].sum() / p.lifetime_yr,
+            float(np.sum(self.disposal(t) * x[S])) / p.lifetime_yr,
             out[:, 0].sum(),
             frag,
         ])

@@ -156,3 +156,20 @@ def test_top_inflow_comes_from_a_virtual_shell_one_width_higher():
     hot = m.SourceSinkModel(params(top_shell_mirror=True, density_factor=lambda t: 2.0))
     cold = m.SourceSinkModel(params(top_shell_mirror=True))
     np.testing.assert_allclose(hot.top_inflow_rates(0.0), 2.0 * cold.top_inflow_rates(0.0), rtol=1e-15)
+
+
+def test_per_shell_disposal_matches_scalar_disposal_shell_by_shell():
+    """A disposal fraction given per shell acts in each shell as the same scalar would."""
+    pm = np.linspace(0.5, 0.99, 36)
+    y = np.random.default_rng(1).uniform(10.0, 100.0, 3 * 36)
+    varying = m.SourceSinkModel(params(disposal_fraction=pm, launch_S=launches()))
+    k = 7
+    scalar = m.SourceSinkModel(params(disposal_fraction=float(pm[k]), launch_S=launches()))
+    rv, rs = varying.rhs(0.0, y).reshape(3, 36), scalar.rhs(0.0, y).reshape(3, 36)
+    np.testing.assert_allclose(rv[:, k], rs[:, k])
+    jv, js = varying.jacobian(0.0, y), scalar.jacobian(0.0, y)
+    np.testing.assert_allclose(jv[36 + k], js[36 + k])
+    x = y.reshape(3, 36)
+    lifetime = varying.params.lifetime_yr
+    assert varying.tally_rates(0.0, y)[3] == pytest.approx(np.sum(pm * x[0]) / lifetime)
+    np.testing.assert_allclose(varying.tally_gradient(0.0, y)[3, :36], pm / lifetime)

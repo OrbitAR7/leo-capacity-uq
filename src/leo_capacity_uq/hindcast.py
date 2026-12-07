@@ -63,13 +63,19 @@ HINDCAST_INPUTS: tuple[Input, ...] = (
           "As for the projection."),
     Input("f107_exponent", "Exponent k in density factor (F10.7 / mean F10.7)^k", 0.5, 1.5, "lin", "-",
           "Assumed."),
-    Input("explosion_rate", "Explosion probability per derelict per year (small breakups only)", 1e-5, 1e-3, "log",
-          "1/yr", "As for the projection."),
+    Input("explosion_rate", "Explosion probability per derelict per year (small breakups only)", 4e-5, 2e-4, "log",
+          "1/yr", "Derived from the catalogue: fragments of LEO breakups with fewer than 50 catalogued pieces, which "
+          "are not injected, number 41.5 a year in 1970-1989, 26.1 in 1990-2005 and 42.5 in 2006-2025. Divided by "
+          "238.9 fragments per explosion and the derelicts of a run at mid-range inputs, the rate is 1.9e-4, "
+          "5.8e-5 and 7.5e-5 in those periods."),
     Input("lifetime", "Operational lifetime of satellites", 5.0, 10.0, "lin", "yr", "As for the projection."),
     Input("disposal_historical", "Disposal fraction up to 2000", 0.0, 0.3, "lin", "-",
           "Assumed: little deliberate end-of-life disposal before the first mitigation guidelines (IADC, 2002)."),
-    Input("disposal_recent", "Disposal fraction from 2015", 0.85, 0.99, "lin", "-",
-          "ESA Space Environment Report 2026, p. 4 (as for the projection)."),
+    Input("disposal_recent", "Disposal fraction from 2015", 0.2, 0.9, "lin", "-",
+          "Assumed, from ESA Space Environment Report 2026: over the last decade 5-50% of payloads in LEO orbits that "
+          "do not decay within 25 years disposed of themselves successfully, and most small payloads in low orbits "
+          "make no attempt (p. 6); the share rises as constellation satellites, which de-orbit by manoeuvre, "
+          "dominate retirements after 2019 (p. 8), toward the 90% target (p. 6)."),
     Input("alpha_active", "Fraction of collisions with derelicts or fragments not avoided", 0.02, 0.5, "log", "-",
           "As for the projection."),
     Input("alpha_active_pair", "Fraction of collisions between active satellites not avoided", 1e-4, 1e-2, "log",
