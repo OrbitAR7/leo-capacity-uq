@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+import os
+
+# The model's matrices are small (108 x 108), so one BLAS thread per process
+# is several times faster than a threaded BLAS; tests run one model at a time. Must be set before NumPy is imported.
+for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
+
 import hashlib
 import importlib.util
 import json
@@ -52,3 +59,38 @@ def fetch_script():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def load_script(name: str):
+    """scripts/<name>.py imported as a module (the scripts directory goes on sys.path for its own imports)."""
+    import sys
+
+    scripts = str(REPO / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    spec = importlib.util.spec_from_file_location(name, REPO / "scripts" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def md_table(path: Path, header_start: str) -> list[list[str]]:
+    """Rows of the first markdown table in ``path`` whose header row starts with ``header_start``.
+
+    Each row is a list of stripped cell strings; the header and separator rows are left out.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("| " + header_start):
+            rows = []
+            for row in lines[i + 2:]:
+                if not row.startswith("|"):
+                    break
+                rows.append([c.strip() for c in row.strip().strip("|").split("|")])
+            return rows
+    raise LookupError(f"no table starting with {header_start!r} in {path.name}")
+
+
+def number(text: str) -> float:
+    """A reported number such as '41,431', '1.008e7', '83%' or '-0.00'."""
+    return float(text.replace(",", "").replace("%", "").replace("−", "-"))

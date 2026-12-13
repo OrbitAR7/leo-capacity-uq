@@ -13,9 +13,16 @@ ensemble goes to results/cache/hindcast_prior.npz (git-ignored).
 
 from __future__ import annotations
 
+import os
+
+# The model's matrices are small (108 x 108), so one BLAS thread per process
+# is several times faster than a threaded BLAS; the scripts run in parallel
+# over processes instead. Must be set before NumPy is imported.
+for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
+
 import argparse
 import csv
-import os
 import sys
 from multiprocessing import Pool
 from pathlib import Path
