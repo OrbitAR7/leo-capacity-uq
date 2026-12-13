@@ -271,6 +271,53 @@ The study runs separately under each collision outcome rule. The rule changes ou
 
 `scripts/hindcast_prior.py` samples the input ranges (`hindcast.HINDCAST_INPUTS`) and compares year-end LEO stocks with GCAT's. Collisions on top of the injected debris double-count the one catalogued accidental collision, which is in the injected forcing. The expected number of modelled collisions before 2025 is small, so the effect is minor.
 
+## 16. Calibration to the catalogue history
+
+`calibration.py` fits the hindcast's inputs to the catalogue's yearly flows in 1957-2010 and keeps 2011-2025 for checking. `scripts/calibrate_hindcast.py` runs it.
+
+**Objects left out.** Objects that stayed in orbit less than a year are removed from the forcing, the observed flows and the observed stocks alike. The model holds operating satellites drag-free and places every object at its mean altitude, so a satellite or stage that reenters within months of launch is held for years instead. Such objects are most payloads and rocket stages that decayed before 1990 (crewed flights, short reconnaissance missions, stages left in low orbits), and they barely touch the year-end stocks.
+
+**Data.** Three series from GCAT, selected as the forcing is (`hindcast.observed_flows`):
+
+| Series | Model counterpart | What it informs | Bins |
+|---|---|---|---|
+| Rocket stages leaving orbit | Stages leaving the lowest shell, from a linear tracer of rocket stages with the derelicts' drag and explosion loss | B_D times density, and the density's response to F10.7 | 5 years, 1961-2010 |
+| Debris leaving orbit (forced debris, and fragments of small breakups) | N leaving the lowest shell | B_N times density, and the response to F10.7 | 5 years, 1961-2010 |
+| Fragments of small breakups created | ε D times fragments per explosion, accumulated | ε times fragments per breakup | 1 year, 1991-2010 |
+
+- **Why flows.** A breakup raises every later year's stock, so yearly stocks are strongly correlated and a likelihood that treats them as independent is overconfident. Decays and new fragments in successive years are much closer to independent.
+- **Why 5-year bins for decays.** Fragments of low breakups decay within one or two years of the event. At its mean altitude, a fragment decays later than one with a low perigee, so the model misses the year of these decays but not their number. Year by year, that timing error dominated the likelihood and pulled the fit towards weak drag. Summed over 5 years, the totals and the solar-cycle swing remain. Five years is about half a solar cycle.
+- **Why small breakups only from 1991.** The model's explosion rate per derelict is constant. The catalogue's rate fell about threefold after 1990 (§15), so one rate cannot fit both eras, and the projection needs the recent one.
+- **Payload decays** are not fitted, because operating satellites are drag-free in the model. They are compared with the fit instead.
+
+**Likelihood.** Each binned count k is negative binomial with mean μ, the model's binned flow (floored at 0.01), and variance μ + μ²/φ. There is one dispersion φ per series, log-uniform on 0.3-1000. Bins and series are treated as independent.
+
+**Priors and parametrisation.** The eleven hindcast inputs are uniform on their ranges (§15, `hindcast.HINDCAST_INPUTS`), with one exception: the F10.7 exponent k is widened from 0.5-1.5 to 0.5-3.0. A first fit pressed against 1.5. The yearly mean F10.7 changes by about a factor of 2.5 over a cycle, while density at the altitudes where objects decay changes by roughly an order of magnitude, which needs k of about 2-3. The widening was made after looking at the data, and the README says so. The sampler works on z = logit(u), with u the position in the range; the log prior is Σ log(u (1 − u)).
+
+**Sampler.** Delayed-rejection adaptive Metropolis (Haario et al. 2001, 2006), written in `mcmc.py`:
+- the proposal covariance is 2.38²/d times the chain covariance;
+- a second stage at 0.2 times the step follows a rejection.
+
+It is validated on:
+- a correlated Gaussian and the twisted-Gaussian ("banana") target, with known moments;
+- invariance of N(0, 1) under the fixed-proposal two-stage kernel;
+- interval coverage on 60 synthetic negative-binomial decay data sets (`tests/test_mcmc.py`, `tests/test_calibration.py`).
+
+Independent chains start from prior draws. The first half of each is warm-up. Convergence is checked by split R-hat and the effective sample size (Gelman et al. 2013).
+
+**Identifiability.** For each input, the variance ratio is the posterior over the prior variance of its position u in the range; the prior variance is 1/12.
+- Near 1: the history adds nothing to the range.
+- Near 0: the history fixes the input.
+
+The same ratio is reported, on the log scale, for the products the data see: B_N × density, B_D × density, and ε × fragments per breakup.
+
+**Carrying the fit to the projection** (`scripts/sobol_posterior.py`). The fitted fragments per breakup, both ballistic coefficients and the density are correlated in the posterior. They enter the projection's Saltelli design as one group, drawn jointly from posterior draws; the other inputs keep their ranges. Group indices are valid because the group is independent of the rest (§14). Two links connect the hindcast's parameters to the projection's:
+
+- **Density.** The hindcast's density factor is s (F/F̄)^k; the projection's is s′ (1 + A cos(...)), whose long-run mean is s′. With the long-run means matched, s′ = s × mean₁₉₅₇₋₂₀₂₅ (F/F̄)^k.
+- **Explosions.** The projection's explosion range (§13) was derived from catalogued fragment production with the breakup model's count per explosion. So the rate used is that range divided by the fragments-per-breakup multiplier, which keeps the catalogued production fixed.
+
+The same design is run with the group drawn from its prior ranges. That separates what the fit changes from what the grouping and the explosion link change.
+
 ## References
 
 Keys refer to `docs/references.bib`.
@@ -284,4 +331,5 @@ Keys refer to `docs/references.bib`.
 - Behera, Gopalan and Honnappa 2026 (`behera2026stochastic`); Choi, Dhara and Honnappa 2026 (`choi2026narrow`)
 - Saltelli et al. 2010 (`saltelli2010`); Jansen 1999 (`jansen1999`); Morris 1991 (`morris1991`); Campolongo, Cariboni and Saltelli 2007 (`campolongo2007`); Ishigami and Homma 1990 (`ishigami1990`), all not yet verified
 - Chandramouli and Shockley 2025 (`chandramouli2025das`); Somma, Lewis and Colombo 2018 (`somma2018launch`, not yet verified); Dolado-Pérez, Revelin and Di-Costanzo 2015 (`dolado2015sensitivity`); Ashley et al. 2024 (`ashley2024parameters`); Gopalan and Honnappa 2026 (`gopalan2026gravity`)
+- Haario, Saksman and Tamminen 2001 (`haario2001am`); Haario, Laine, Mira and Saksman 2006 (`haario2006dram`); Gelman et al. 2013 (`gelman2013bda`), all not yet verified
 - ESA Space Debris Office 2026 (`esa2026environment`); NASA Orbital Debris Quarterly News 30(3) 2026 (`odqn2026v30i3`); McDowell GCAT (`mcdowell2020gcat`) and constellation statistics (`mcdowell2026constellations`)

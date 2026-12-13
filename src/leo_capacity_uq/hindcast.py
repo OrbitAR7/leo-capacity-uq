@@ -18,6 +18,16 @@ Forcing taken from the catalogues (data, not fitted):
 The model adds collisions, explosions at the prior rate, end of life with a
 disposal fraction that moves from a historical value (to 2000) to a recent one
 (from 2015), and drag.
+
+Objects that stayed in orbit less than ``min_life_yr`` can be left out of the
+forcing (and, in :func:`observed_flows`, of the observations). The rate
+equations hold operating satellites drag-free and place every object at its
+mean altitude, so they cannot represent objects that reenter within months of
+launch; the calibration leaves them out on both sides.
+
+:func:`run` can also return yearly flows: decays of rocket stages, of all
+derelicts and of fragments, satellites disposed of, and explosion fragments
+created, for comparison with :func:`observed_flows`.
 """
 
 from __future__ import annotations
@@ -29,6 +39,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 from scipy.integrate import solve_ivp
+from scipy.linalg import expm
 
 from . import model as m
 from .catalogue import Catalogue, leo_mask
@@ -41,12 +52,18 @@ from .shells import ShellGrid
 __all__ = [
     "FRAGMENTATION_SUBTYPES",
     "HINDCAST_INPUTS",
+    "FLOW_NAMES",
     "HistoricalSources",
+    "ObservedFlows",
     "yearly_f107",
     "historical_sources",
+    "observed_flows",
     "observed_stocks",
     "run",
 ]
+
+#: Yearly flows returned by :func:`run` with ``flows=True``.
+FLOW_NAMES = ("rocket_decays", "derelict_decays", "fragment_decays", "disposed", "explosion_fragments")
 
 #: GCAT debris subtypes treated as fragmentation (propellant, battery, collision,
 #: weapons test, destruct device, general, unknown, aerodynamic breakup).
@@ -121,11 +138,26 @@ def _year(dates: NDArray[np.datetime64]) -> NDArray[np.int64]:
     return dates.astype("datetime64[Y]").astype(np.int64) + 1970
 
 
-def historical_sources(satcat: Catalogue, gcat: Catalogue, grid: ShellGrid, first: int, last: int,
-                       min_event: int = 50) -> HistoricalSources:
-    """Yearly launches and injected fragments per shell, from ``first`` to ``last`` inclusive."""
-    years = np.arange(first, last + 1)
-    K = grid.n
+def _transient(cat: Catalogue, min_life_yr: float) -> NDArray[np.bool_]:
+    """Objects that left orbit less than ``min_life_yr`` after they were created."""
+    if min_life_yr <= 0:
+        return np.zeros(len(cat), bool)
+    ended = ~np.isnat(cat.ended)
+    life = np.full(len(cat), np.inf)
+    life[ended] = (cat.ended[ended] - cat.created[ended]).astype("timedelta64[D]").astype(float) / 365.25
+    return life < min_life_yr
+
+
+@dataclass(frozen=True)
+class _Selection:
+    year: NDArray[np.int64]  # creation year of every object
+    shell: NDArray[np.int64]  # shell of every object (-1 off the grid)
+    forced: dict  # "S", "D", "N" -> mask of objects in the forcing
+    small: NDArray[np.bool_]  # fragments of small breakups (not forced)
+
+
+def _select(satcat: Catalogue, gcat: Catalogue, grid: ShellGrid, first: int, last: int, min_event: int,
+            min_life_yr: float) -> _Selection:
     yr = _year(gcat.created)
     leo = leo_mask(gcat) & (yr >= first) & (yr <= last)
     canon = 0.5 * (gcat.perigee_km + gcat.apogee_km)
@@ -149,30 +181,98 @@ def historical_sources(satcat: Catalogue, gcat: Catalogue, grid: ShellGrid, firs
         if len(members) < min_event:
             small[members] = True
 
-    shell = shell_index(grid, alt)
-    out = {"S": np.zeros((years.size, K)), "D": np.zeros((years.size, K)), "N": np.zeros((years.size, K))}
-    dropped = {}
-    selections = {
-        "S": leo & (gcat.kind == "P"),
-        "D": leo & (gcat.kind == "R"),
-        "N": leo & np.isin(gcat.kind, ["C", "D"]) & ~small,
+    keep = ~_transient(gcat, min_life_yr)
+    forced = {
+        "S": leo & (gcat.kind == "P") & keep,
+        "D": leo & (gcat.kind == "R") & keep,
+        "N": leo & np.isin(gcat.kind, ["C", "D"]) & ~small & keep,
     }
-    for key, sel in selections.items():
-        ok = sel & (shell >= 0)
+    return _Selection(year=yr, shell=shell_index(grid, alt), forced=forced, small=small)
+
+
+def historical_sources(satcat: Catalogue, gcat: Catalogue, grid: ShellGrid, first: int, last: int,
+                       min_event: int = 50, min_life_yr: float = 0.0) -> HistoricalSources:
+    """Yearly launches and injected fragments per shell, from ``first`` to ``last`` inclusive.
+
+    Objects that left orbit less than ``min_life_yr`` after they were created
+    are left out (none by default).
+    """
+    years = np.arange(first, last + 1)
+    sel = _select(satcat, gcat, grid, first, last, min_event, min_life_yr)
+    yr, shell = sel.year, sel.shell
+    out = {key: np.zeros((years.size, grid.n)) for key in ("S", "D", "N")}
+    dropped = {}
+    for key, mask in sel.forced.items():
+        ok = mask & (shell >= 0)
         np.add.at(out[key], (yr[ok] - first, shell[ok]), 1.0)
-        dropped[key] = int(np.sum(sel & (shell < 0)))
-    small_per_year = np.array([np.sum(small & (yr == y)) for y in years], dtype=float)
+        dropped[key] = int(np.sum(mask & (shell < 0)))
+    small_per_year = np.array([np.sum(sel.small & (yr == y)) for y in years], dtype=float)
     return HistoricalSources(years=years, launch_S=out["S"], launch_D=out["D"], injected_N=out["N"],
                              dropped=dropped, small_breakup_fragments=small_per_year)
 
 
-def observed_stocks(gcat: Catalogue, grid: ShellGrid, years: NDArray[np.int_]) -> tuple[NDArray, NDArray]:
+@dataclass(frozen=True)
+class ObservedFlows:
+    """Catalogued flows per calendar year, for the objects the hindcast represents.
+
+    Attributes
+    ----------
+    years : ndarray of int, shape (Y,)
+    rocket_decays : ndarray, shape (Y,)
+        Rocket stages in the forcing that left orbit that year.
+    payload_decays : ndarray, shape (Y,)
+        Payloads in the forcing that left orbit (decayed, deorbited or landed).
+    fragment_decays : ndarray, shape (Y,)
+        Debris and components in the forcing, and fragments of small breakups
+        on the grid, that left orbit.
+    small_breakup_fragments : ndarray, shape (Y,)
+        Fragments of small breakups on the grid created that year, which the
+        explosion rate stands for.
+    """
+
+    years: NDArray[np.int64]
+    rocket_decays: NDArray[np.float64]
+    payload_decays: NDArray[np.float64]
+    fragment_decays: NDArray[np.float64]
+    small_breakup_fragments: NDArray[np.float64]
+
+
+def observed_flows(satcat: Catalogue, gcat: Catalogue, grid: ShellGrid, first: int, last: int,
+                   min_event: int = 50, min_life_yr: float = 0.0) -> ObservedFlows:
+    """Yearly decays and small-breakup fragments, selected as in :func:`historical_sources`.
+
+    Fragments of small breakups are counted whatever their orbital life, because
+    the model creates them by explosions and decays them by its own drag.
+    """
+    years = np.arange(first, last + 1)
+    sel = _select(satcat, gcat, grid, first, last, min_event, min_life_yr)
+    ended = ~np.isnat(gcat.ended)
+    end_year = np.where(ended, _year(np.where(ended, gcat.ended, gcat.created)), -1)
+    on_grid = sel.shell >= 0
+    small = sel.small & on_grid
+
+    def decays(mask):
+        e = end_year[mask & ended]
+        return np.array([np.sum(e == y) for y in years], dtype=float)
+
+    return ObservedFlows(
+        years=years,
+        rocket_decays=decays(sel.forced["D"] & on_grid),
+        payload_decays=decays(sel.forced["S"] & on_grid),
+        fragment_decays=decays((sel.forced["N"] & on_grid) | small),
+        small_breakup_fragments=np.array([np.sum(small & (sel.year == y)) for y in years], dtype=float),
+    )
+
+
+def observed_stocks(gcat: Catalogue, grid: ShellGrid, years: NDArray[np.int_], min_life_yr: float = 0.0
+                    ) -> tuple[NDArray, NDArray]:
     """Year-end LEO stocks of intact objects (P, R) and debris (C, D) with mean altitude on the grid.
 
-    GCAT separation dates and early-operations orbits.
+    GCAT separation dates and early-operations orbits. Objects that stayed in
+    orbit less than ``min_life_yr`` are left out (none by default).
     """
     canon = 0.5 * (gcat.perigee_km + gcat.apogee_km)
-    on_grid = leo_mask(gcat) & (shell_index(grid, canon) >= 0)
+    on_grid = leo_mask(gcat) & (shell_index(grid, canon) >= 0) & ~_transient(gcat, min_life_yr)
     ends = np.array([f"{y}-12-31" for y in years], dtype="datetime64[D]")
 
     def count(mask):
@@ -183,12 +283,25 @@ def observed_stocks(gcat: Catalogue, grid: ShellGrid, years: NDArray[np.int_]) -
 
 
 def run(sources: HistoricalSources, grid: ShellGrid, v: dict[str, float], f107: dict[int, float],
-        rule: str = "breakup_model", species: m.Species = MOCAT3_SPECIES) -> NDArray[np.float64]:
+        rule: str = "breakup_model", species: m.Species = MOCAT3_SPECIES, flows: bool = False,
+        until: int | None = None):
     """Integrate from 1 January of the first year to 31 December of the last.
 
     Forcing is constant within each calendar year, and the integration restarts
     at every year boundary. Returns the state at the end of each year, shape
-    (Y, 3, K).
+    (Y, 3, K), where Y runs to ``until`` (default: the last year of the
+    sources).
+
+    With ``flows=True``, returns ``(states, flows)``, where ``flows`` maps each
+    name in :data:`FLOW_NAMES` to an array of shape (Y,) of objects per year:
+
+    - ``rocket_decays``: rocket stages leaving the lowest shell. Rocket stages
+      are followed by a separate linear tracer with the derelicts' drag and
+      explosion loss; collisions, which remove a negligible share of them, are
+      left out of the tracer;
+    - ``derelict_decays``, ``fragment_decays``: D and N leaving the lowest shell;
+    - ``disposed``: satellites removed at end of life;
+    - ``explosion_fragments``: fragments created by explosions.
 
     Raises
     ------
@@ -196,12 +309,19 @@ def run(sources: HistoricalSources, grid: ShellGrid, v: dict[str, float], f107: 
         If any year fails to integrate.
     """
     years = sources.years
-    fmean = float(np.mean([f107[y] for y in years if y in f107]))
+    if until is not None:
+        years = years[years <= until]
+    fmean = float(np.mean([f107[y] for y in sources.years if y in f107]))
     sp = m.Species(species.mass_kg, species.radius_m,
                    (species.ballistic_m2_kg[0], v["ballistic_D"], v["ballistic_N"]), species.drag_free)
     p_hist, p_new = v["disposal_historical"], v["disposal_recent"]
-    x = np.zeros(3 * grid.n)
-    out = np.zeros((years.size, 3, grid.n))
+    K = grid.n
+    n = 3 * K
+    n_acc = len(FLOW_NAMES) - 1 if flows else 0
+    x = np.zeros(n + n_acc)
+    rockets = np.zeros(K)
+    out = np.zeros((years.size, 3, K))
+    acc = np.zeros((years.size, len(FLOW_NAMES)))
     for i, y in enumerate(years):
         f = (f107.get(int(y), fmean) / fmean) ** v["f107_exponent"] * v["density_scale"]
         w = min(max((y - 2000) / 15.0, 0.0), 1.0)
@@ -213,13 +333,65 @@ def run(sources: HistoricalSources, grid: ShellGrid, v: dict[str, float], f107: 
             fragment_scale=v["fragment_scale"], collision_rule=rule, density_factor=_constant_factor(f),
         )
         mod = m.SourceSinkModel(params)
-        sol = solve_ivp(mod.rhs, (float(y), float(y) + 1.0), x, method="Radau", jac=mod.jacobian,
-                        rtol=1e-6, atol=1e-4)
+        if flows:
+            fun, jac = _with_flows(mod)
+            x[n:] = 0.0
+        else:
+            fun, jac = mod.rhs, mod.jacobian
+        sol = solve_ivp(fun, (float(y), float(y) + 1.0), x, method="Radau", jac=jac, rtol=1e-6, atol=1e-4)
         if not sol.success:
             raise m.SimulationError(f"hindcast failed in {y}: {sol.message}")
         x = sol.y[:, -1]
-        out[i] = x.reshape(3, grid.n)
-    return out
+        out[i] = x[:n].reshape(3, K)
+        if flows:
+            rockets, acc[i, 0] = _rocket_tracer(mod, rockets, sources.launch_D[i])
+            acc[i, 1:] = x[n:]
+    if not flows:
+        return out
+    return out, {name: acc[:, j] for j, name in enumerate(FLOW_NAMES)}
+
+
+def _with_flows(mod: m.SourceSinkModel):
+    """Right-hand side and Jacobian with four accumulators appended.
+
+    Accumulators, in order: D and N leaving the lowest shell, satellites
+    disposed of, explosion fragments created. All are linear in the state.
+    """
+    K, n = mod.K, mod.n_state
+    G = np.zeros((4, n))
+    d = mod.drag_rates(0.0)  # constant within the year
+    G[0, D * K] = d[D, 0]
+    G[1, N * K] = d[N, 0]
+    G[2, S * K:S * K + K] = mod.disposal(0.0) / mod.params.lifetime_yr
+    G[3, D * K:D * K + K] = mod.explosion_fragments() * mod.params.explosion_rate_per_yr
+
+    def fun(t, y):
+        return np.concatenate([mod.rhs(t, y[:n]), G @ y[:n]])
+
+    def jac(t, y):
+        J = np.zeros((n + 4, n + 4))
+        J[:n, :n] = mod.jacobian(t, y[:n])
+        J[n:, :n] = G
+        return J
+
+    return fun, jac
+
+
+def _rocket_tracer(mod: m.SourceSinkModel, r0: NDArray[np.float64], launches: NDArray[np.float64]):
+    """Rocket stages per shell after one year, and how many left the lowest shell.
+
+    Solves r' = A r + b exactly, with A the derelicts' drag (out of each shell
+    and into the one below) and explosion loss, and b the year's launches.
+    """
+    K = mod.K
+    d = mod.drag_rates(0.0)[D]
+    M = np.zeros((K + 2, K + 2))  # state: r (K), decays so far, constant 1
+    M[np.arange(K), np.arange(K)] = -(d + mod.params.explosion_rate_per_yr)
+    M[np.arange(K - 1), np.arange(1, K)] = d[1:]
+    M[:K, K + 1] = launches
+    M[K, 0] = d[0]
+    z = expm(M) @ np.concatenate([r0, [0.0, 1.0]])
+    return z[:K], z[K]
 
 
 def _constant(n_per_year: NDArray[np.float64]):

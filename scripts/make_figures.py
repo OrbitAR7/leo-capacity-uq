@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Figures for the README, from the generated result tables.
 
-Reads results/hindcast_prior.csv and results/sobol_<rule>[_counts].csv for
-both collision rules; writes PDF and PNG files to results/figures/.
+Reads results/hindcast_prior.csv, results/sobol_<rule>[_counts].csv for
+both collision rules, and the calibration's results/hindcast_posterior.csv and
+results/calibration_posterior.csv; writes PDF and PNG files to
+results/figures/.
 
 Colours: categorical slots of a palette checked for colour-vision deficiency
 (adjacent pairs, light surface); every series also has its own marker or line
@@ -42,6 +44,9 @@ LABELS = {
     "alpha_active": "Avoidance failure, debris",
     "alpha_active_pair": "Avoidance failure, satellites",
     "delta": "Disabling ratio (MOCAT-3 rule)",
+    "f107_exponent": "Density response to F10.7",
+    "disposal_historical": "Disposal fraction to 2000",
+    "disposal_recent": "Disposal fraction from 2015",
 }
 BANDS = ["200-500", "500-700", "700-900", "900-1200", "1200-2000"]
 RULES = (("breakup_model", "Breakup-model rule"), ("mocat3", "MOCAT-3 rule"))
@@ -171,10 +176,49 @@ def interaction_figure():
     save(fig, "first_order_sum")
 
 
+def calibration_figure():
+    rows = read(REPO / "results" / "hindcast_posterior.csv")
+    y = np.array([int(r["year"]) for r in rows])
+    fig = plt.figure(figsize=(11.0, 5.6))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.55, 1.0], hspace=0.35, wspace=0.85)
+    for i, (key, title) in enumerate((("intact", "Intact objects in LEO"), ("debris", "Debris in LEO"))):
+        ax = fig.add_subplot(gs[i, 0])
+        obs = np.array([float(r[f"observed_{key}"]) for r in rows])
+        for case, colour, label in (("prior", SERIES[1], "before fitting"), ("posterior", SERIES[0], "fitted")):
+            lo, med, hi = (np.array([float(r[f"{case}_{key}_{q}"]) for r in rows]) for q in ("p05", "p50", "p95"))
+            ax.fill_between(y, lo, hi, color=colour, alpha=0.18, linewidth=0, label=f"Model, 90% band, {label}")
+            ax.plot(y, med, color=colour, linewidth=1.8, linestyle="--" if case == "prior" else "-")
+        ax.plot(y, obs, color=INK, linewidth=2, label="Catalogue (GCAT)")
+        ax.axvspan(2010.5, y[-1] + 0.5, color=GRID, alpha=0.6, linewidth=0)
+        ax.text(2011.5, ax.get_ylim()[1] * 0.95, "held out", fontsize=7.5, color=INK2, va="top")
+        ax.set_title(f"{title} (objects in orbit at least a year)", fontsize=9.5, color=INK, loc="left")
+        ax.set_xlim(y[0], y[-1] + 0.5)
+        style(ax)
+        if i == 0:
+            ax.legend(frameon=False, fontsize=7, loc="upper left")
+        else:
+            ax.set_xlabel("Year", fontsize=8.5, color=INK2)
+    ax = fig.add_subplot(gs[:, 1])
+    post = [r for r in read(REPO / "results" / "calibration_posterior.csv") if not r["input"].startswith("dispersion")]
+    post.sort(key=lambda r: float(r["variance_ratio"]))
+    ratio = [float(r["variance_ratio"]) for r in post]
+    ax.barh(range(len(post)), ratio, color=SERIES[0], height=0.6)
+    ax.set_yticks(range(len(post)), [LABELS[r["input"]] for r in post], fontsize=7.5, color=INK)
+    ax.invert_yaxis()
+    ax.axvline(1.0, color=INK2, linewidth=0.8, linestyle=":")
+    ax.set_xlim(0, 1.15)
+    ax.set_xlabel("Posterior over prior variance\n(0: fixed by the data, 1: nothing learnt)", fontsize=8, color=INK2)
+    ax.set_title("What the 1957-2010 flows pin down", fontsize=9.5, color=INK, loc="left")
+    style(ax)
+    save(fig, "calibration")
+
+
 def main() -> int:
     hindcast_figure()
     total_index_figure()
     interaction_figure()
+    if (REPO / "results" / "hindcast_posterior.csv").exists():
+        calibration_figure()
     print(f"wrote figures to {OUT}")
     return 0
 

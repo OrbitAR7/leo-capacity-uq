@@ -5,7 +5,9 @@
 
 Steps, in order: data check, catalogue history, MOCAT-3 comparison,
 prior-predictive hindcast, sensitivity study under each collision rule,
-the wide explosion-rate sensitivity case, paired rule comparison, figures. Stops at the first failing step. Each
+the wide explosion-rate sensitivity case, paired rule comparison,
+calibration to the catalogue history, sensitivity with the fitted inputs,
+figures. Stops at the first failing step. Each
 script accepts smaller sample sizes for a quick look (see its --help), but
 those runs overwrite the result files.
 """
@@ -33,6 +35,8 @@ def main(argv=None) -> int:
         ["sobol_projection.py", "--rule", "mocat3"],
         ["sobol_projection.py", "--rule", "breakup_model", "--case", "wide_explosion", "--n", "512"],
         ["compare_rules.py"],
+        ["calibrate_hindcast.py"],
+        ["sobol_posterior.py"],
         ["make_figures.py"],
     ]
     t_all = time.perf_counter()
