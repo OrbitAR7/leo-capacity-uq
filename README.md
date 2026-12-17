@@ -2,6 +2,8 @@
 
 A multi-shell source-sink model of the low Earth orbit (LEO) population, driven by the public satellite catalogue and fitted to its history, with a variance-based sensitivity analysis of its long-term projections.
 
+**Live demo:** <https://orbitar7.github.io/leo-capacity-uq/> runs the projection in the browser. Move the disposal, explosion, breakup, avoidance and solar-cycle inputs over their study ranges, switch the collision rule, and see the 200-year projection by altitude band against the catalogue history, with the spread over the fitted drag and a flag for runaway. It is a TypeScript port of this model, tested against it before each deploy ([demo/](demo/)).
+
 ## Main results
 
 ![Sobol' total indices by altitude band](results/figures/sobol_total_by_band.png)
