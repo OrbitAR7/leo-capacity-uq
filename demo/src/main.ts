@@ -60,18 +60,12 @@ function buildSlider(spec: SliderSpec): HTMLElement {
   input.min = '0';
   input.max = String(SLIDER_STEPS);
   input.step = '1';
-  const help = document.createElement('p');
-  help.className = 'help';
+  // The explanation is read out with the slider and shown on hover; the rail stays compact.
+  const help = document.createElement('span');
+  help.className = 'sr-only';
   help.id = `${id}-help`;
   help.textContent = spec.help;
-  const ends = document.createElement('div');
-  ends.className = 'ends';
-  ends.setAttribute('aria-hidden', 'true');
-  const lo = document.createElement('span');
-  lo.textContent = spec.format(spec.range.low);
-  const hi = document.createElement('span');
-  hi.textContent = spec.format(spec.range.high);
-  ends.append(lo, hi);
+  label.title = spec.help;
   input.setAttribute('aria-describedby', help.id);
   input.addEventListener('input', () => {
     state.settings.values[spec.name] = fromPosition(spec, Number(input.value));
@@ -79,7 +73,7 @@ function buildSlider(spec: SliderSpec): HTMLElement {
     syncUsedRate();
     schedule();
   });
-  wrap.append(head, input, ends, help);
+  wrap.append(head, input, help);
   sliderInputs.set(spec.name, { input, out, spec });
   return wrap;
 }
@@ -121,7 +115,7 @@ function syncUsedRate(): void {
     box.append(note);
   }
   note.hidden = !st.tie;
-  note.textContent = `Rate used, held to the catalogued fragments: ${scientific(effectiveExplosionRate(st))} per year`;
+  note.textContent = `Used: ${scientific(effectiveExplosionRate(st))}/yr`;
 }
 
 function initControls(): void {
@@ -184,7 +178,7 @@ function send(): void {
   state.requestId += 1;
   const req: Request = { id: state.requestId, settings: structuredClone(state.settings) };
   worker.postMessage(req);
-  $('#results').classList.add('updating');
+  $('#stage').classList.add('updating');
 }
 
 worker.onmessage = (ev: MessageEvent<Reply>) => {
@@ -195,7 +189,7 @@ worker.onmessage = (ev: MessageEvent<Reply>) => {
     state.central = r.result;
     state.band = null;
     state.shownId = r.id;
-    $('#results').classList.remove('updating');
+    $('#stage').classList.remove('updating');
     render();
     if (state.pending) send();
   } else if (r.kind === 'band') {
@@ -276,7 +270,7 @@ function render(): void {
   renderFlag(c, b);
   renderSummary(c, b);
   renderTable(c, b);
-  $('#status').textContent = b && b.done < b.total ? `Running drag draws: ${b.done} of ${b.total}` : '';
+  $('#status').textContent = b && b.done < b.total ? `Computing the range: ${b.done} of ${b.total} draws.` : '';
 }
 
 function at(series: number[], i: number): number {
@@ -288,8 +282,7 @@ function renderFlag(c: Central, b: BandStats | null): void {
   const parts: string[] = [];
   if (c.runaway && c.runawayTime !== null) {
     parts.push(
-      `The central run reaches ${count(MODEL_DATA.runaway_cap)} objects in ${Math.floor(START + c.runawayTime)}, ` +
-        `${Math.round(c.runawayTime)} years in, and is stopped there.`,
+      `The central run reaches ${count(MODEL_DATA.runaway_cap)} objects in ${Math.floor(START + c.runawayTime)} and stops.`,
     );
   }
   if (b && b.runaways > 0) parts.push(`${b.runaways} of ${b.done} drag draws run away within ${MODEL_DATA.years} years.`);
@@ -297,9 +290,9 @@ function renderFlag(c: Central, b: BandStats | null): void {
   flag.replaceChildren();
   if (parts.length) {
     const title = document.createElement('strong');
-    title.textContent = '⚠ Runaway';
+    title.textContent = 'Runaway';
     const text = document.createElement('span');
-    text.textContent = ` ${parts.join(' ')} The study counts a run as runaway when it reaches this count.`;
+    text.textContent = ` ${parts.join(' ')}`;
     flag.append(title, text);
   }
 }
@@ -317,6 +310,23 @@ function renderSummary(c: Central, b: BandStats | null): void {
     ? `The fragment count does not double within ${MODEL_DATA.years} years.`
     : `The fragment count doubles in ${Math.round(c.doublingTime)} years.`;
   $('#summary').textContent = `${parts[0]} ${parts.slice(1).join('; ')}. ${dbl}`;
+
+  const done = b && b.done === b.total;
+  for (const y of [100, 200]) {
+    const v = at(c.fragments, y);
+    $(`#fig-${y}`).textContent = Number.isFinite(v) ? count(v) : 'stopped';
+    $(`#fig-${y}-range`).textContent = !Number.isFinite(v)
+      ? 'the run reached the runaway cap'
+      : done
+        ? `5–95%: ${count(b.fragments[0][y])} to ${count(b.fragments[2][y])}`
+        : b
+          ? `range: ${b.done} of ${b.total} draws`
+          : '';
+  }
+  $('#fig-100-label').textContent = `Fragments in ${START + 100}`;
+  $('#fig-200-label').textContent = `In ${START + 200}`;
+  $('#fig-dbl').textContent = c.doublingCensored ? `> ${MODEL_DATA.years} yr` : `${Math.round(c.doublingTime)} yr`;
+  $('#fig-now').textContent = `from ${count(n0)} at the start of ${START}`;
 }
 
 function renderTable(c: Central, b: BandStats | null): void {
@@ -362,9 +372,9 @@ function renderTable(c: Central, b: BandStats | null): void {
 function initNotes(): void {
   const r = MODEL_DATA.drag_draws.fragment_scale_correlation;
   const max = Math.max(...r.map(Math.abs));
-  $('#corr').textContent = `largest correlation on the log scale ${max.toFixed(2)}`;
+  $('#corr').textContent = `|r| ≤ ${max.toFixed(2)}`;
   $('#cap').textContent = count(MODEL_DATA.runaway_cap);
-  $('#provenance').textContent = `Data exported at commit ${MODEL_DATA.commit.replace(' +uncommitted changes', '')}.`;
+  $('#provenance').textContent = `Data from commit ${MODEL_DATA.commit.replace(' +uncommitted changes', '')}.`;
 }
 
 initControls();

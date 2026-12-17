@@ -57,24 +57,24 @@ const conShare = Math.round(100 * MODEL_DATA.constellation_launch_share);
 export const SLIDERS: SliderSpec[] = [
   {
     name: 'disposal_constellation',
-    title: 'End-of-life disposal, constellation satellites',
+    title: 'Disposal, constellations',
     help: `Share of Starlink, OneWeb, Kuiper, Qianfan and Guowang satellites removed by a manoeuvre at end of life. These are ${conShare}% of the payloads the projection launches.`,
     range: range('disposal_constellation'),
     format: fixed(3),
   },
   {
     name: 'disposal_other',
-    title: 'End-of-life disposal, other satellites',
+    title: 'Disposal, other satellites',
     help: 'Share of all other satellites removed at end of life. The rest stay in orbit as derelicts.',
     range: range('disposal_other'),
     format: fixed(2),
   },
   {
     name: 'explosion_rate',
-    title: 'Explosion rate of derelicts',
+    title: 'Explosion rate',
     help: 'Chance per year that a derelict rocket stage or dead satellite breaks up.',
     range: range('explosion_rate'),
-    format: (v) => `${scientific(v)} per year`,
+    format: (v) => `${scientific(v)}/yr`,
   },
   {
     name: 'fragment_scale',
@@ -99,7 +99,7 @@ export const SLIDERS: SliderSpec[] = [
   },
   {
     name: 'lifetime',
-    title: 'Operational lifetime',
+    title: 'Lifetime',
     help: 'Years a satellite operates before its end of life.',
     range: range('lifetime'),
     format: (v) => `${v.toFixed(1)} years`,
@@ -107,7 +107,7 @@ export const SLIDERS: SliderSpec[] = [
   },
   {
     name: 'alpha_active_pair',
-    title: 'Collisions not avoided, between active satellites',
+    title: 'Not avoided, active pairs',
     help: 'Share of collisions between two active satellites that manoeuvres do not prevent.',
     range: range('alpha_active_pair'),
     format: (v) => scientific(v),
@@ -115,7 +115,7 @@ export const SLIDERS: SliderSpec[] = [
   },
   {
     name: 'delta',
-    title: 'Disabling-to-lethal ratio (MOCAT-3 rule only)',
+    title: 'Disabling ratio δ (MOCAT-3)',
     help: 'MOCAT-3 disables an active satellite this many times as often as it destroys one.',
     range: range('delta'),
     format: fixed(1),
