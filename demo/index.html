@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LEO debris projections: an interactive source–sink model</title>
+    <meta
+      name="description"
+      content="A multi-shell source–sink model of the low Earth orbit population, fitted to the public catalogue. Change the inputs and the 200-year projection is recomputed in the browser."
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#results">Skip to the projection</a>
+    <header class="page-head">
+      <p class="eyebrow">leo-capacity-uq · interactive model</p>
+      <h1>Projecting the LEO debris population</h1>
+      <p class="lede">
+        A multi-shell source–sink model of objects in low Earth orbit, started from the catalogued population at the
+        end of 2025 and fitted to the catalogue’s history. Change an input and the projection to 2226 is recomputed in
+        your browser, with its spread over draws of the fitted drag.
+      </p>
+      <nav class="links" aria-label="Project links">
+        <a href="https://github.com/OrbitAR7/leo-capacity-uq">Code and write-up</a>
+        <a href="https://github.com/OrbitAR7/leo-capacity-uq#findings">Findings</a>
+        <a href="https://github.com/OrbitAR7/leo-capacity-uq/blob/main/docs/models.md">Model equations</a>
+      </nav>
+    </header>
+
+    <main class="layout">
+      <form id="controls" class="controls" aria-label="Model inputs">
+        <fieldset class="choice">
+          <legend>Collision outcome rule</legend>
+          <label><input type="radio" name="rule" value="breakup_model" checked /> NASA breakup model</label>
+          <label><input type="radio" name="rule" value="mocat3" /> MOCAT-3 outcome matrix</label>
+        </fieldset>
+        <fieldset class="choice">
+          <legend>Drag inputs</legend>
+          <label><input type="radio" name="drag" value="fitted" checked /> Fitted to the catalogue</label>
+          <label><input type="radio" name="drag" value="ranges" /> Literature ranges, before fitting</label>
+        </fieldset>
+        <label class="check">
+          <input type="checkbox" id="tie" checked />
+          <span>Hold catalogued explosion fragments fixed <span class="muted">(as in Finding 6)</span></span>
+        </label>
+        <div id="sliders"></div>
+        <details class="more">
+          <summary>More inputs</summary>
+          <div id="sliders-more"></div>
+        </details>
+        <button type="button" id="reset" class="reset">Reset to range midpoints</button>
+      </form>
+
+      <section id="results" class="results" aria-label="Projection" tabindex="-1">
+        <div class="toolbar" role="group" aria-label="View">
+          <fieldset class="seg">
+            <legend class="sr-only">Horizon</legend>
+            <label><input type="radio" name="horizon" value="100" /> <span>100 years</span></label>
+            <label><input type="radio" name="horizon" value="200" checked /> <span>200 years</span></label>
+          </fieldset>
+          <fieldset class="seg">
+            <legend class="sr-only">Vertical scale</legend>
+            <label><input type="radio" name="scale" value="log" checked /> <span>Log scale</span></label>
+            <label><input type="radio" name="scale" value="lin" /> <span>Linear scale</span></label>
+          </fieldset>
+          <span id="status" class="status" aria-hidden="true"></span>
+        </div>
+
+        <div id="flag" class="flag" role="status" aria-live="polite" hidden></div>
+        <p id="summary" class="summary" aria-live="polite"></p>
+
+        <figure class="chart-card">
+          <figcaption>
+            <h2>Fragments of 10 cm and larger in LEO</h2>
+            <ul class="legend" id="legend-total"></ul>
+          </figcaption>
+          <div class="chart" id="chart-total"></div>
+          <p class="note">
+            Black: catalogued debris, year-end counts (GCAT, dated by separation). Grey: the fitted model’s 90% band for
+            debris that stayed in orbit at least a year, fitted to 1957–2010 with 2011–2025 held out. Blue: the
+            projection from the catalogued population at the end of 2025, with launches held at the 2021–2025 rate.
+          </p>
+        </figure>
+
+        <figure class="chart-card">
+          <figcaption>
+            <h2>Projected fragments by altitude band</h2>
+            <ul class="legend" id="legend-bands"></ul>
+          </figcaption>
+          <div class="chart" id="chart-bands"></div>
+          <p class="note">Central run. The table below gives each band’s 5–95% range over the drag draws.</p>
+        </figure>
+
+        <div class="table-wrap">
+          <table id="table">
+            <caption>
+              Fragments of 10 cm and larger by altitude band: central run, with the 5–95% range over the drag draws in
+              brackets
+            </caption>
+          </table>
+        </div>
+        <p id="live" class="sr-only" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <section class="notes" aria-label="About this model">
+      <div>
+        <h2>What the model is</h2>
+        <p>
+          The population is split into active satellites, derelict intact objects (dead satellites and rocket stages)
+          and fragments of 10 cm and larger, on 36 shells of 50 km from 200 to 2000 km. Satellites are launched at the
+          2021–2025 rate per shell and retired after their operating life; a share is removed by a manoeuvre and the
+          rest become derelicts. Air drag lowers derelicts and fragments shell by shell. Derelicts explode at a fixed
+          rate, and objects collide at kinetic-gas rates; each breakup adds fragments counted by the NASA standard
+          breakup model. The equations are rate equations, solved for 200 years.
+        </p>
+        <p>
+          The same model underlies the
+          <a href="https://github.com/OrbitAR7/leo-capacity-uq#findings">sensitivity study</a>: over the input ranges,
+          fragments per breakup and the explosion rate carry most of the uncertainty of the 100-year fragment count;
+          once drag is fitted to the catalogue and explosions are tied to the fragments it records, the explosion rate
+          and constellation disposal lead.
+        </p>
+      </div>
+      <div>
+        <h2>How to read the band</h2>
+        <ul id="band-notes">
+          <li>
+            <b>Fitted to the catalogue:</b> the two ballistic coefficients and the air density are drawn from the
+            posterior of the MCMC fit to the catalogue’s 1957–2010 decays and small-breakup fragments; the central line
+            uses the posterior median. Fragments per breakup stays at its slider value; in the posterior it is almost
+            uncorrelated with the drag inputs (<span id="corr"></span>).
+          </li>
+          <li>
+            <b>Literature ranges:</b> the same three inputs are drawn independently over their ranges, and the central
+            line uses the midpoints. Before fitting, the model keeps too much debris at most of these ranges (Finding 4).
+          </li>
+          <li>
+            <b>Explosion fragments held fixed:</b> the explosion rate used is the slider value divided by fragments per
+            breakup, so the fragments explosions add match the catalogue and fragments per breakup moves only collision
+            fragments.
+          </li>
+          <li>
+            <b>Runaway:</b> a run that reaches <span id="cap"></span> objects is stopped and flagged, as in the study.
+            In the band, a draw that stopped keeps its count from the year it stopped, as in the study, so the upper
+            percentiles become lower bounds.
+          </li>
+        </ul>
+      </div>
+      <div>
+        <h2>Limits</h2>
+        <ul>
+          <li>Launches stay at the 2021–2025 rate for the whole run, and each shell’s constellation share is fixed.</li>
+          <li>
+            Collisions and explosions are expected rates. Individual events, and the scatter they cause near a
+            threshold, are not represented.
+          </li>
+          <li>
+            Every object sits at its mean altitude on a near-circular orbit, with one mass, size and ballistic
+            coefficient per species. Rocket stages and dead satellites share one species; active satellites feel no
+            drag.
+          </li>
+          <li>
+            The atmosphere is a static exponential table scaled for solar activity. The solar cycle has a fixed mean, so
+            its amplitude has almost no effect by construction.
+          </li>
+          <li>
+            Most ranges are assumptions. Three come from data (the explosion rate and both disposal fractions) and the
+            fit narrows four more. The fitted drag also absorbs structural error, such as debris placed at its mean
+            altitude rather than its perigee.
+          </li>
+        </ul>
+        <p class="muted">
+          The full list is in the README’s
+          <a href="https://github.com/OrbitAR7/leo-capacity-uq#gaps">Gaps</a> section.
+        </p>
+      </div>
+      <div>
+        <h2>How this page is checked</h2>
+        <p>
+          The page runs a TypeScript port of the Python model: the same right-hand side and analytic Jacobian, solved
+          with a stiff Rosenbrock method. Before each deploy, its tests compare it with the Python model at several
+          settings, under both collision rules and including one that runs away. Every yearly total and band count
+          must agree within 0.1%. The inputs, starting population, launch rates and posterior draws are exported from
+          the repository by <code>scripts/export_demo_data.py</code>; nothing on this page is typed in by hand.
+        </p>
+        <p class="muted" id="provenance"></p>
+      </div>
+    </section>
+
+    <footer class="page-foot">
+      <p>
+        MIT licence. Catalogue data: CelesTrak SATCAT and GCAT (J. McDowell, CC-BY-4.0).
+        <a href="https://github.com/OrbitAR7/leo-capacity-uq">github.com/OrbitAR7/leo-capacity-uq</a>
+      </p>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

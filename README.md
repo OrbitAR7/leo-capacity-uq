@@ -203,7 +203,7 @@ Fragments carry their parent's launch date, which gives 14,710 LEO debris object
 
 ## Verification
 
-- **Tests.** 187 fast tests in about 30 s, with 98% coverage of `src/`, and 4 slow ones (`python -m pytest -m slow`, about 2 min):
+- **Tests.** 193 fast tests in about 30 s, with 98% coverage of `src/`, and 4 slow ones (`python -m pytest -m slow`, about 2 min):
   - closed-form steady states and decay;
   - an accounting identity that every integration conserves to 10⁻¹², extended to the flows the calibration fits;
   - analytic Jacobians against finite differences;

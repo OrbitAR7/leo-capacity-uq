@@ -1,0 +1,372 @@
+import { MODEL_DATA } from './model/data';
+import type { BandStats, Central } from './runs';
+import {
+  SLIDERS,
+  SLIDER_STEPS,
+  defaultSettings,
+  dragDraws,
+  effectiveExplosionRate,
+  fromPosition,
+  scientific,
+  toPosition,
+  type DragMode,
+  type Settings,
+  type SliderSpec,
+} from './scenario';
+import { LineChart, count, type Area, type Line } from './ui/chart';
+import type { Reply, Request } from './worker';
+
+const $ = <T extends HTMLElement>(sel: string) => {
+  const e = document.querySelector<T>(sel);
+  if (!e) throw new Error(`missing ${sel}`);
+  return e;
+};
+
+const START = MODEL_DATA.start_year;
+const BAND_LABELS = MODEL_DATA.bands_km.map(([lo, hi]) => `${lo}–${hi} km`);
+const BAND_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)'];
+
+const state = {
+  settings: defaultSettings(),
+  horizon: 200,
+  log: true,
+  central: null as Central | null,
+  band: null as BandStats | null,
+  requestId: 0,
+  shownId: -1,
+  busy: false,
+  pending: false,
+};
+
+// ------------------------------------------------------------------ controls
+
+const sliderInputs = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement; spec: SliderSpec }>();
+
+function buildSlider(spec: SliderSpec): HTMLElement {
+  const id = `in-${spec.name}`;
+  const wrap = document.createElement('div');
+  wrap.className = 'slider';
+  const head = document.createElement('div');
+  head.className = 'slider-head';
+  const label = document.createElement('label');
+  label.htmlFor = id;
+  label.textContent = spec.title;
+  const out = document.createElement('output');
+  out.htmlFor.add(id);
+  head.append(label, out);
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.id = id;
+  input.min = '0';
+  input.max = String(SLIDER_STEPS);
+  input.step = '1';
+  const help = document.createElement('p');
+  help.className = 'help';
+  help.id = `${id}-help`;
+  help.textContent = spec.help;
+  const ends = document.createElement('div');
+  ends.className = 'ends';
+  ends.setAttribute('aria-hidden', 'true');
+  const lo = document.createElement('span');
+  lo.textContent = spec.format(spec.range.low);
+  const hi = document.createElement('span');
+  hi.textContent = spec.format(spec.range.high);
+  ends.append(lo, hi);
+  input.setAttribute('aria-describedby', help.id);
+  input.addEventListener('input', () => {
+    state.settings.values[spec.name] = fromPosition(spec, Number(input.value));
+    syncSlider(spec.name);
+    syncUsedRate();
+    schedule();
+  });
+  wrap.append(head, input, ends, help);
+  sliderInputs.set(spec.name, { input, out, spec });
+  return wrap;
+}
+
+function syncSlider(name: string): void {
+  const s = sliderInputs.get(name);
+  if (!s) return;
+  const v = state.settings.values[s.spec.name];
+  s.input.value = String(toPosition(s.spec, v));
+  const text = s.spec.format(v);
+  s.out.textContent = text;
+  s.input.setAttribute('aria-valuetext', text);
+}
+
+function syncControls(): void {
+  for (const name of sliderInputs.keys()) syncSlider(name);
+  const st = state.settings;
+  document.querySelectorAll<HTMLInputElement>('input[name=rule]').forEach((r) => (r.checked = r.value === st.rule));
+  document.querySelectorAll<HTMLInputElement>('input[name=drag]').forEach((r) => (r.checked = r.value === st.drag));
+  $<HTMLInputElement>('#tie').checked = st.tie;
+  const delta = sliderInputs.get('delta');
+  if (delta) {
+    delta.input.disabled = st.rule !== 'mocat3';
+    delta.input.closest('.slider')?.classList.toggle('disabled', delta.input.disabled);
+  }
+  syncUsedRate();
+}
+
+/** The explosion rate the model receives when explosion fragments are held fixed. */
+function syncUsedRate(): void {
+  const st = state.settings;
+  const ex = sliderInputs.get('explosion_rate');
+  const box = ex?.input.closest('.slider');
+  if (!box) return;
+  let note = box.querySelector<HTMLElement>('.used');
+  if (!note) {
+    note = document.createElement('p');
+    note.className = 'used';
+    box.append(note);
+  }
+  note.hidden = !st.tie;
+  note.textContent = `Rate used, held to the catalogued fragments: ${scientific(effectiveExplosionRate(st))} per year`;
+}
+
+function initControls(): void {
+  const main = $('#sliders');
+  const more = $('#sliders-more');
+  for (const spec of SLIDERS) (spec.advanced ? more : main).append(buildSlider(spec));
+  document.querySelectorAll<HTMLInputElement>('input[name=rule]').forEach((r) =>
+    r.addEventListener('change', () => {
+      state.settings.rule = r.value as Settings['rule'];
+      syncControls();
+      schedule();
+    }),
+  );
+  document.querySelectorAll<HTMLInputElement>('input[name=drag]').forEach((r) =>
+    r.addEventListener('change', () => {
+      state.settings.drag = r.value as DragMode;
+      schedule();
+    }),
+  );
+  $<HTMLInputElement>('#tie').addEventListener('change', (e) => {
+    state.settings.tie = (e.target as HTMLInputElement).checked;
+    syncControls();
+    schedule();
+  });
+  $('#reset').addEventListener('click', () => {
+    state.settings = defaultSettings();
+    syncControls();
+    schedule();
+  });
+  document.querySelectorAll<HTMLInputElement>('input[name=horizon]').forEach((r) =>
+    r.addEventListener('change', () => {
+      state.horizon = Number(r.value);
+      render();
+    }),
+  );
+  document.querySelectorAll<HTMLInputElement>('input[name=scale]').forEach((r) =>
+    r.addEventListener('change', () => {
+      state.log = r.value === 'log';
+      render();
+    }),
+  );
+  syncControls();
+}
+
+// -------------------------------------------------------------------- worker
+
+const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+
+function schedule(): void {
+  if (state.busy) {
+    state.pending = true;
+    return;
+  }
+  send();
+}
+
+function send(): void {
+  state.busy = true;
+  state.pending = false;
+  state.requestId += 1;
+  const req: Request = { id: state.requestId, settings: structuredClone(state.settings) };
+  worker.postMessage(req);
+  $('#results').classList.add('updating');
+}
+
+worker.onmessage = (ev: MessageEvent<Reply>) => {
+  const r = ev.data;
+  if (r.id !== state.requestId) return;
+  if (r.kind === 'central') {
+    state.busy = false;
+    state.central = r.result;
+    state.band = null;
+    state.shownId = r.id;
+    $('#results').classList.remove('updating');
+    render();
+    if (state.pending) send();
+  } else if (r.kind === 'band') {
+    state.band = r.stats;
+    render();
+  } else {
+    state.busy = false;
+    $('#summary').textContent = `The model run failed: ${r.message}`;
+  }
+};
+
+// ------------------------------------------------------------------- output
+
+const live = $('#live');
+const totalChart = new LineChart($('#chart-total'), 'Fragments in LEO: catalogue history, fitted hindcast band and projection', live);
+const bandChart = new LineChart($('#chart-bands'), 'Projected fragments in five altitude bands', live);
+
+function legend(host: HTMLElement, items: { label: string; color: string; kind: 'line' | 'area' }[]): void {
+  host.replaceChildren(
+    ...items.map(({ label, color, kind }) => {
+      const li = document.createElement('li');
+      const key = document.createElement('span');
+      key.className = `key ${kind}`;
+      key.style.setProperty('--c', color);
+      key.setAttribute('aria-hidden', 'true');
+      const text = document.createElement('span');
+      text.textContent = label;
+      li.append(key, text);
+      return li;
+    }),
+  );
+}
+
+const years = (t: number[]) => t.map((x) => START + x);
+
+function render(): void {
+  const c = state.central;
+  if (!c) return;
+  const b = state.band;
+  const hist = MODEL_DATA.history;
+  const x1 = START + state.horizon;
+  const projYears = years(c.t);
+  const bandYears = Array.from({ length: MODEL_DATA.years + 1 }, (_, i) => START + i);
+  const draws = dragDraws(state.settings.drag).length;
+  const bandLabel = state.settings.drag === 'fitted' ? 'Projection, 5–95% over fitted drag' : 'Projection, 5–95% over drag ranges';
+
+  const lines: Line[] = [
+    { label: 'Catalogue', color: 'var(--ink)', x: hist.catalogue.year.map((y) => y + 1), y: hist.catalogue.debris, width: 1.75 },
+    { label: 'Projection, central run', color: 'var(--series-1)', x: projYears, y: c.fragments, width: 2.25 },
+  ];
+  const areas: Area[] = [
+    { label: 'Fitted hindcast, 90%', color: 'var(--hindcast)', x: hist.hindcast.year.map((y) => y + 1), lo: hist.hindcast.p05, hi: hist.hindcast.p95 },
+  ];
+  if (b) areas.push({ label: bandLabel, color: 'var(--series-1)', x: bandYears, lo: b.fragments[0], hi: b.fragments[2] });
+  const markers = [{ x: START, label: 'Start of projection', className: 'start' }];
+  if (c.runaway && c.runawayTime !== null) markers.push({ x: START + c.runawayTime, label: 'Runaway', className: 'runaway' });
+
+  legend($('#legend-total'), [
+    { label: 'Catalogue', color: 'var(--ink)', kind: 'line' },
+    { label: 'Fitted hindcast, 90%', color: 'var(--hindcast)', kind: 'area' },
+    { label: 'Projection', color: 'var(--series-1)', kind: 'line' },
+    { label: b ? `5–95% over ${b.done} of ${draws} drag draws` : 'Spread over drag draws: computing', color: 'var(--series-1)', kind: 'area' },
+  ]);
+  totalChart.render({ x0: 1957, x1, log: state.log, lines, areas, markers, yTitle: 'Fragments', height: 340, logFloor: 1000 });
+
+  legend($('#legend-bands'), BAND_LABELS.map((label, i) => ({ label, color: BAND_COLORS[i], kind: 'line' as const })));
+  bandChart.render({
+    x0: START,
+    x1,
+    log: state.log,
+    lines: c.bands.map((ys, i) => ({ label: BAND_LABELS[i], color: BAND_COLORS[i], x: projYears, y: ys })),
+    areas: [],
+    markers: c.runaway && c.runawayTime !== null ? [{ x: START + c.runawayTime, label: 'Runaway', className: 'runaway' }] : [],
+    yTitle: 'Fragments',
+    height: 280,
+  });
+
+  renderFlag(c, b);
+  renderSummary(c, b);
+  renderTable(c, b);
+  $('#status').textContent = b && b.done < b.total ? `Running drag draws: ${b.done} of ${b.total}` : '';
+}
+
+function at(series: number[], i: number): number {
+  return i < series.length ? series[i] : NaN;
+}
+
+function renderFlag(c: Central, b: BandStats | null): void {
+  const flag = $('#flag');
+  const parts: string[] = [];
+  if (c.runaway && c.runawayTime !== null) {
+    parts.push(
+      `The central run reaches ${count(MODEL_DATA.runaway_cap)} objects in ${Math.floor(START + c.runawayTime)}, ` +
+        `${Math.round(c.runawayTime)} years in, and is stopped there.`,
+    );
+  }
+  if (b && b.runaways > 0) parts.push(`${b.runaways} of ${b.done} drag draws run away within ${MODEL_DATA.years} years.`);
+  flag.hidden = parts.length === 0;
+  flag.replaceChildren();
+  if (parts.length) {
+    const title = document.createElement('strong');
+    title.textContent = '⚠ Runaway';
+    const text = document.createElement('span');
+    text.textContent = ` ${parts.join(' ')} The study counts a run as runaway when it reaches this count.`;
+    flag.append(title, text);
+  }
+}
+
+function renderSummary(c: Central, b: BandStats | null): void {
+  const h = state.horizon;
+  const range = (i: number) => (b && b.done === b.total ? ` (5–95%: ${count(b.fragments[0][i])}–${count(b.fragments[2][i])})` : '');
+  const n0 = c.fragments[0];
+  const parts = [`From ${count(n0)} fragments at the start of ${START}:`];
+  for (const y of h === 100 ? [50, 100] : [100, 200]) {
+    const v = at(c.fragments, y);
+    parts.push(Number.isFinite(v) ? `${count(v)} after ${y} years${range(y)}` : `no value after ${y} years (the run stopped)`);
+  }
+  const dbl = c.doublingCensored
+    ? `The fragment count does not double within ${MODEL_DATA.years} years.`
+    : `The fragment count doubles in ${Math.round(c.doublingTime)} years.`;
+  $('#summary').textContent = `${parts[0]} ${parts.slice(1).join('; ')}. ${dbl}`;
+}
+
+function renderTable(c: Central, b: BandStats | null): void {
+  const table = $<HTMLTableElement>('#table');
+  const caption = table.querySelector('caption');
+  table.replaceChildren();
+  if (caption) table.append(caption);
+  const head = table.createTHead().insertRow();
+  const cols = [0, 50, 100, 200];
+  ['Altitude band', ...cols.map((y) => (y === 0 ? `Start of ${START}` : `After ${y} years`))].forEach((t) => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = t;
+    head.append(th);
+  });
+  const body = table.createTBody();
+  const rows: [string, number[], ([number[], number[], number[]] | undefined)][] = [
+    ...BAND_LABELS.map((l, i) => [l, c.bands[i], b?.bands[i]] as [string, number[], [number[], number[], number[]] | undefined]),
+    ['All fragments', c.fragments, b?.fragments],
+  ];
+  for (const [label, series, stats] of rows) {
+    const tr = body.insertRow();
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = label;
+    tr.append(th);
+    for (const y of cols) {
+      const td = tr.insertCell();
+      const v = at(series, y);
+      td.textContent = Number.isFinite(v) ? count(v) : 'stopped';
+      if (y > 0 && stats && b && b.done === b.total) {
+        const s = document.createElement('span');
+        s.className = 'range';
+        s.textContent = `${count(stats[0][y])}–${count(stats[2][y])}`;
+        td.append(s);
+      }
+    }
+  }
+}
+
+// --------------------------------------------------------------------- start
+
+function initNotes(): void {
+  const r = MODEL_DATA.drag_draws.fragment_scale_correlation;
+  const max = Math.max(...r.map(Math.abs));
+  $('#corr').textContent = `largest correlation on the log scale ${max.toFixed(2)}`;
+  $('#cap').textContent = count(MODEL_DATA.runaway_cap);
+  $('#provenance').textContent = `Data exported at commit ${MODEL_DATA.commit.replace(' +uncommitted changes', '')}.`;
+}
+
+initControls();
+initNotes();
+send();
