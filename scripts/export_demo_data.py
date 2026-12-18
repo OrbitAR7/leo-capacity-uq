@@ -113,12 +113,13 @@ def _shell_weights(grid, pieces: list[tuple[float, float, float]]) -> list[float
 def launch_presets(grid) -> list[dict]:
     """Launch scenarios offered by the demo, from public authorisations (deployment counted from the start of 2026)."""
     return [
-        {"id": "kuiper", "name": "Amazon Leo (Kuiper), as authorised",
+        {"id": "kuiper", "name": "Amazon Leo (Kuiper)", "short": "3,232 at 590-630 km by mid-2029 (FCC, 2024)",
          "n": 3232, "years": 3.5,
          "weights": _shell_weights(grid, [(550, 600, 784), (600, 650, 1292 + 1156)]),
          "source": "FCC DA 24-224 (2024): 3,232 satellites, 784 at 590 km, 1,292 at 610 km and 1,156 at 630 km; "
                    "full service due July 2029. Satellites launched before 2026 are also in the base rate."},
-        {"id": "spacex_odc", "name": "SpaceX orbital data centres, as authorised",
+        {"id": "spacex_odc", "name": "SpaceX data centres (1M)",
+         "short": "up to 1,000,000 at 500-1,002 km by 2040 (FCC, 25 Nov 2026)",
          "n": 1_000_000, "years": 14.0,
          "weights": _shell_weights(grid, [(500, 1002, 1.0)]),
          "source": "FCC partial grant of 25 November 2026 (reported by Via Satellite and CNBC): up to 1,000,000 "
