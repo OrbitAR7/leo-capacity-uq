@@ -46,6 +46,7 @@ export interface ModelData {
     ranges_nominal: number[];
     ranges: number[][];
   };
+  launch_presets: { id: string; name: string; short: string; n: number; years: number; weights: number[]; source: string }[];
   inclinations: { bin_deg: number; counts: number[][][]; source: string };
   sobol: Record<string, { input: string; ST: number; low: number; high: number }[]> & { source: string };
   history: {

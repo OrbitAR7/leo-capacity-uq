@@ -2,7 +2,7 @@
 // the mapping from a page setting to the model's inputs.
 
 import { MODEL_DATA, type InputRange } from './model/data';
-import type { Inputs, Rule } from './model/system';
+import type { AddedFleet, Inputs, Rule } from './model/system';
 
 export type DragMode = 'fitted' | 'ranges';
 
@@ -17,9 +17,19 @@ export type SliderName =
   | 'alpha_active_pair'
   | 'delta';
 
+/** Launches on top of the 2021-2025 rate: none, a sourced preset, or a custom fleet. */
+export interface FleetSetting {
+  preset: string; // 'none', a preset id, or 'custom'
+  n: number;
+  lo: number; // km
+  hi: number; // km
+  years: number;
+}
+
 export interface Settings {
   rule: Rule;
   drag: DragMode;
+  fleet: FleetSetting;
   /** Divide the explosion rate by fragments per breakup, which keeps the catalogued explosion fragments fixed. */
   tie: boolean;
   values: Record<SliderName, number>;
@@ -139,7 +149,7 @@ export function fromPosition(spec: SliderSpec, pos: number): number {
 
 export function defaultSettings(): Settings {
   const values = Object.fromEntries(SLIDERS.map((s) => [s.name, s.range.nominal])) as Record<SliderName, number>;
-  return { rule: 'breakup_model', drag: 'fitted', tie: true, values };
+  return { rule: 'breakup_model', drag: 'fitted', tie: true, values, fleet: { preset: 'none', n: 30000, lo: 500, hi: 600, years: 10 } };
 }
 
 /** Drag inputs (B_N, B_D, density scale) of the central run. */
@@ -173,4 +183,17 @@ export function inputsFor(s: Settings, drag: number[]): Inputs {
     alpha_active_pair: v.alpha_active_pair,
     delta: v.delta,
   };
+}
+
+/** The added fleets for a setting (empty for the study's constant launch rate). */
+export function fleetsFor(s: Settings): AddedFleet[] {
+  const f = s.fleet;
+  if (f.preset === 'none') return [];
+  if (f.preset !== 'custom') return MODEL_DATA.launch_presets.filter((p) => p.id === f.preset);
+  const e = MODEL_DATA.edges_km;
+  const weights = Array.from({ length: e.length - 1 }, (_, k) => {
+    const c = 0.5 * (e[k] + e[k + 1]);
+    return c >= f.lo && c <= f.hi ? 1 : 0;
+  });
+  return weights.some((w) => w > 0) ? [{ n: f.n, years: f.years, weights }] : [];
 }

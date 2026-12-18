@@ -4,7 +4,7 @@
 import { MODEL_DATA, type ModelData } from './data';
 import { D, N, S } from './physics';
 import { integrateRos3 } from './solver';
-import { LOWER_BANDWIDTH, SourceSink, UPPER_BANDWIDTH, type Inputs, type Rule } from './system';
+import { LOWER_BANDWIDTH, SourceSink, UPPER_BANDWIDTH, type AddedFleet, type Inputs, type Rule } from './system';
 
 // Tolerances of every run the demo shows. With these the largest difference
 // from the reference runs in tests/fixtures/golden.json is below 1e-4.
@@ -47,8 +47,9 @@ export function project(
   rule: Rule,
   opts: { rtol?: number; atol?: number; years?: number } = {},
   data: ModelData = MODEL_DATA,
+  fleets: AddedFleet[] = [],
 ): Projection {
-  const sys = new SourceSink(v, rule, data);
+  const sys = new SourceSink(v, rule, data, fleets);
   const K = sys.K;
   const y0 = new Float64Array(3 * K);
   for (let k = 0; k < K; k++) for (let s = 0; s < 3; s++) y0[3 * k + s] = data.x0[s][k];

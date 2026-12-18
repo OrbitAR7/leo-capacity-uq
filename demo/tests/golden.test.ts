@@ -22,6 +22,7 @@ interface GoldenCase {
   runaway: boolean;
   runaway_time: number | null;
   study_outputs: number[];
+  added: string | null;
 }
 
 const golden = JSON.parse(readFileSync(new URL('./fixtures/golden.json', import.meta.url), 'utf8')) as {
@@ -38,8 +39,10 @@ function worst(a: number[], b: number[]): number {
   return w;
 }
 
+const fleetsFor = (id: string | null) => (id ? MODEL_DATA.launch_presets.filter((p) => p.id === id) : []);
+
 describe.each(golden.cases.map((c) => [`${c.rule}: ${c.name}`, c] as const))('%s', (_label, c) => {
-  const p = project(c.inputs, c.rule);
+  const p = project(c.inputs, c.rule, {}, MODEL_DATA, fleetsFor(c.added));
 
   it('flags runaway as the reference does', () => {
     expect(p.runaway).toBe(c.runaway);

@@ -119,6 +119,100 @@ function syncUsedRate(): void {
   note.textContent = `Used: ${scientific(effectiveExplosionRate(st))}/yr`;
 }
 
+// ---------------------------------------------------------------- launches
+
+interface FleetSlider {
+  key: 'n' | 'lo' | 'hi' | 'years';
+  title: string;
+  low: number;
+  high: number;
+  log: boolean;
+  format: (v: number) => string;
+}
+
+const FLEET_SLIDERS: FleetSlider[] = [
+  { key: 'n', title: 'Satellites added', low: 1000, high: 1_000_000, log: true, format: (v) => Math.round(v).toLocaleString('en-US') },
+  { key: 'lo', title: 'Lowest altitude', low: 200, high: 2000, log: false, format: (v) => `${Math.round(v)} km` },
+  { key: 'hi', title: 'Highest altitude', low: 200, high: 2000, log: false, format: (v) => `${Math.round(v)} km` },
+  { key: 'years', title: 'Deployed over', low: 1, high: 40, log: false, format: (v) => `${Math.round(v)} yr` },
+];
+
+function initLaunches(): void {
+  const sel = $<HTMLSelectElement>('#fleet-preset');
+  const opts: [string, string][] = [
+    ['none', '2021–2025 rate, held constant'],
+    ...MODEL_DATA.launch_presets.map((p) => [p.id, `+ ${p.name}`] as [string, string]),
+    ['custom', '+ Custom fleet'],
+  ];
+  for (const [value, text] of opts) {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = text;
+    sel.append(o);
+  }
+  const box = $('#fleet-custom');
+  for (const f of FLEET_SLIDERS) {
+    const id = `fleet-${f.key}`;
+    const wrap = document.createElement('div');
+    wrap.className = 'slider';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const label = document.createElement('label');
+    label.htmlFor = id;
+    label.textContent = f.title;
+    const out = document.createElement('output');
+    out.htmlFor.add(id);
+    head.append(label, out);
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.id = id;
+    input.min = '0';
+    input.max = '200';
+    const toV = (p: number) => (f.log ? f.low * (f.high / f.low) ** (p / 200) : f.low + ((f.high - f.low) * p) / 200);
+    const toP = (v: number) => Math.round(200 * (f.log ? Math.log(v / f.low) / Math.log(f.high / f.low) : (v - f.low) / (f.high - f.low)));
+    const show = () => {
+      const v = state.settings.fleet[f.key];
+      input.value = String(toP(v));
+      out.textContent = f.format(v);
+      input.setAttribute('aria-valuetext', f.format(v));
+    };
+    input.addEventListener('input', () => {
+      const fl = state.settings.fleet;
+      fl[f.key] = toV(Number(input.value));
+      if (f.key === 'lo' && fl.hi < fl.lo) fl.hi = fl.lo;
+      if (f.key === 'hi' && fl.lo > fl.hi) fl.lo = fl.hi;
+      syncFleet();
+      schedule();
+    });
+    fleetInputs.push(show);
+    wrap.append(head, input);
+    box.append(wrap);
+  }
+  sel.addEventListener('change', () => {
+    state.settings.fleet.preset = sel.value;
+    syncFleet();
+    schedule();
+  });
+  syncFleet();
+}
+
+const fleetInputs: (() => void)[] = [];
+
+function syncFleet(): void {
+  const f = state.settings.fleet;
+  $<HTMLSelectElement>('#fleet-preset').value = f.preset;
+  $('#fleet-custom').hidden = f.preset !== 'custom';
+  const p = MODEL_DATA.launch_presets.find((x) => x.id === f.preset);
+  $('#fleet-source').textContent =
+    f.preset === 'none'
+      ? `${Math.round(MODEL_DATA.launch_S.reduce((a, b) => a + b, 0)).toLocaleString('en-US')} payloads a year, as in the study.`
+      : p
+        ? `${p.short}; deployed at a steady rate, then replaced.`
+        : 'Deployed at a steady rate, then replaced as they retire; spread evenly over the shells in range.';
+  $('#fleet-source').title = p ? p.source : '';
+  fleetInputs.forEach((show) => show());
+}
+
 function initControls(): void {
   const main = $('#sliders');
   const more = $('#sliders-more');
@@ -143,6 +237,7 @@ function initControls(): void {
   });
   $('#reset').addEventListener('click', () => {
     state.settings = defaultSettings();
+    syncFleet();
     syncControls();
     schedule();
   });
@@ -345,7 +440,8 @@ function render(): void {
   renderDrivers($('#drivers'), fitted, state.horizon as 100 | 200, focusInput);
   $('#drivers-note').textContent =
     `Share of the variance of the fragment count after ${state.horizon} years (log scale) due to each input, ` +
-    `from the study's Sobol' analysis with ${fitted ? 'the fitted' : 'the literature-range'} drag inputs. Bars: total index; line: 95% interval.`;
+    `from the study's Sobol' analysis with ${fitted ? 'the fitted' : 'the literature-range'} drag inputs. Bars: total index; line: 95% interval.` +
+    (state.settings.fleet.preset === 'none' ? '' : ' The study used the 2021–2025 launch rate, without added fleets.');
 
   yearInput.max = String(state.horizon);
   globeState.year = Math.min(globeState.year, state.horizon);
@@ -463,5 +559,6 @@ function initNotes(): void {
 }
 
 initControls();
+initLaunches();
 initNotes();
 send();

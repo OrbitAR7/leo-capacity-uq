@@ -36,6 +36,18 @@ export interface Inputs {
   delta: number;
 }
 
+/**
+ * A fleet launched on top of the 2021-2025 rate (projection.AddedFleet in the
+ * Python package): n satellites deployed at n/years per year for the first
+ * `years` years, spread over the shells by `weights`, then replaced at
+ * n/lifetime; disposed of with the constellation disposal fraction.
+ */
+export interface AddedFleet {
+  n: number;
+  weights: number[];
+  years: number;
+}
+
 export const LOWER_BANDWIDTH = 2;
 export const UPPER_BANDWIDTH = 3;
 const SOLAR_PERIOD_YR = 11;
@@ -43,9 +55,17 @@ const SOLAR_PERIOD_YR = 11;
 export class SourceSink {
   readonly K: number;
   readonly n: number;
-  private readonly launchS: Float64Array;
+  private readonly baseS: Float64Array;
   private readonly launchD: Float64Array;
-  private readonly keep: Float64Array; // 1 - P_M per shell
+  private readonly baseP: Float64Array; // P_M per shell for the base launch stream
+  private readonly fleets: AddedFleet[];
+  private readonly pCon: number;
+  private readonly lifetime: number;
+  // Launches and 1 - P_M at the current time; they change only when a fleet
+  // moves from deployment to replacement.
+  private launchS: Float64Array;
+  private keep: Float64Array;
+  private phase = -1;
   private readonly invLife: number;
   /** Drag rate at unit density factor [1/yr], index 3k + s. */
   private readonly dragBase: Float64Array;
@@ -58,18 +78,27 @@ export class SourceSink {
   private readonly densityScale: number;
   private readonly amplitude: number;
 
-  constructor(v: Inputs, rule: Rule, data: ModelData = MODEL_DATA) {
+  constructor(v: Inputs, rule: Rule, data: ModelData = MODEL_DATA, fleets: AddedFleet[] = []) {
     const sp = data.species;
     const edges = data.edges_km;
     const K = edges.length - 1;
     this.K = K;
     this.n = 3 * K;
-    this.launchS = Float64Array.from(data.launch_S);
+    this.baseS = Float64Array.from(data.launch_S);
     this.launchD = Float64Array.from(data.launch_D);
-    this.keep = Float64Array.from(
+    this.baseP = Float64Array.from(
       data.constellation_share,
-      (c) => 1 - (c * v.disposal_constellation + (1 - c) * v.disposal_other),
+      (c) => c * v.disposal_constellation + (1 - c) * v.disposal_other,
     );
+    this.fleets = fleets.map((f) => {
+      const sum = f.weights.reduce((a, b) => a + b, 0);
+      return { ...f, weights: f.weights.map((w) => w / sum) };
+    });
+    this.pCon = v.disposal_constellation;
+    this.lifetime = v.lifetime;
+    this.launchS = new Float64Array(K);
+    this.keep = new Float64Array(K);
+    this.setTime(0);
     this.invLife = 1 / v.lifetime;
     this.densityScale = v.density_scale;
     this.amplitude = v.solar_amplitude;
@@ -114,6 +143,25 @@ export class SourceSink {
     });
   }
 
+  /** Update launches and disposal for time t (as projection.parameters does with added fleets). */
+  private setTime(t: number): void {
+    let phase = 0;
+    this.fleets.forEach((f, i) => {
+      if (t >= f.years) phase |= 1 << i;
+    });
+    if (phase === this.phase) return;
+    this.phase = phase;
+    for (let k = 0; k < this.K; k++) {
+      let extra = 0;
+      for (const f of this.fleets) extra += (t < f.years ? f.n / f.years : f.n / this.lifetime) * f.weights[k];
+      const base = this.baseS[k];
+      const total = base + extra;
+      this.launchS[k] = total;
+      const p = total > 0 ? (base * this.baseP[k] + extra * this.pCon) / total : this.baseP[k];
+      this.keep[k] = 1 - p;
+    }
+  }
+
   /** Density multiplier s (1 + A cos(2 pi (t + 1) / 11)), t in years from 1 January 2026. */
   densityFactor(t: number): number {
     return this.densityScale * (1 + this.amplitude * Math.cos((2 * Math.PI * (t + 1)) / SOLAR_PERIOD_YR));
@@ -126,6 +174,7 @@ export class SourceSink {
 
   /** dy/dt [objects/yr]. */
   rhs(t: number, y: Float64Array, out: Float64Array): void {
+    this.setTime(t);
     const K = this.K;
     const fac = this.densityFactor(t);
     const R = this.ri.length;
@@ -172,6 +221,7 @@ export class SourceSink {
    * the band are left untouched and must be zero).
    */
   jacobian(t: number, y: Float64Array, J: Float64Array): void {
+    this.setTime(t);
     const K = this.K;
     const n = this.n;
     const fac = this.densityFactor(t);

@@ -38,6 +38,7 @@ This version answers the first question over prior ranges, fits the model to the
   Every equation, constant and source is in [docs/models.md](docs/models.md), with dimension checks.
 - **Catalogue.** CelesTrak SATCAT and GCAT (McDowell) snapshots. Yearly LEO stocks and flows use GCAT's separation dates, because SATCAT gives debris its parent's launch date. Breakup events are extracted from debris that shares a parent and a separation day.
 - **Projection.** 200 years from the catalogued end-2025 population, with launches held at the 2021-2025 mean per shell (2,811 payloads and 80 rocket stages a year). Starlink, OneWeb, Kuiper, Qianfan and Guowang satellites are 77% of the payloads launched in 2021-2025. Launches are spread over shells as the payloads still in orbit are, which makes constellations 83% of the payloads the projection launches; each shell's disposal fraction weights the constellation and other-payload inputs by its own share.
+- **Launch scenarios** (`projection.AddedFleet`). A fleet of n satellites can be added on top of the 2021-2025 rate: deployed at a steady rate over a given number of years, spread over a band of shells, then replaced as it retires, and disposed of with the constellation disposal fraction. The demo offers two authorised fleets: Amazon Leo (Kuiper), 3,232 satellites at 590-630 km (FCC, 2024), and SpaceX's orbital data centres, up to 1,000,000 satellites at 500-1,002 km by 2040 (FCC partial grant of 25 November 2026), spread evenly over that band. At mid-range inputs the one-million fleet takes the projection to 10⁸ objects, the runaway cap, in 51 years with the breakup-model rule and 35 years with the MOCAT-3 rule (reference runs in `demo/tests/fixtures/golden.json`). These are single runs, not part of the sensitivity study, whose results all assume the 2021-2025 rate.
 - **Sensitivity.** Eleven uncertain inputs on stated ranges ([priors.py](src/leo_capacity_uq/priors.py)). The explosion rate is derived from the catalogued fragments of LEO explosions in 2006-2025. The two disposal ranges come from measured disposal records: McDowell's constellation statistics for large constellations, ESA's success rates for other payloads. The other ranges are assumed spans around published values, and say so.
   - Morris screening;
   - Sobol' first-order and total indices by Saltelli sampling (N = 2048, 26,624 runs), with bootstrap intervals (Saltelli et al. 2010; Jansen 1999);
@@ -205,7 +206,7 @@ Fragments carry their parent's launch date, which gives 14,710 LEO debris object
 
 ## Verification
 
-- **Tests.** 193 fast tests in about 30 s, with 98% coverage of `src/`, and 4 slow ones (`python -m pytest -m slow`, about 2 min):
+- **Tests.** 199 fast tests in about 30 s, with 98% coverage of `src/`, and 4 slow ones (`python -m pytest -m slow`, about 2 min):
   - closed-form steady states and decay;
   - an accounting identity that every integration conserves to 10⁻¹², extended to the flows the calibration fits;
   - analytic Jacobians against finite differences;
@@ -242,7 +243,7 @@ Fragments carry their parent's launch date, which gives 14,710 LEO debris object
   - Rocket bodies and dead satellites share one species.
   - Active satellites are drag-free.
 - **Simplified environment.**
-  - Launch rates are held constant.
+  - Launch rates are held constant in the sensitivity study and the hindcast fit; added fleets are a separate scenario (Methods).
   - The atmosphere is static exponential, scaled for solar activity.
 - **Data limits.**
   - Payload altitudes for deorbited constellation satellites are their insertion orbits.

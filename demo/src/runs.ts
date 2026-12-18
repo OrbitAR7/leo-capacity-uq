@@ -3,7 +3,7 @@
 
 import { MODEL_DATA } from './model/data';
 import { project, type Projection } from './model/projection';
-import { centralDrag, dragDraws, inputsFor, type Settings } from './scenario';
+import { centralDrag, dragDraws, fleetsFor, inputsFor, type Settings } from './scenario';
 
 export interface Central {
   t: number[];
@@ -33,7 +33,7 @@ export interface BandStats {
 }
 
 export function central(s: Settings): Central {
-  const p = project(inputsFor(s, centralDrag(s.drag)), s.rule);
+  const p = project(inputsFor(s, centralDrag(s.drag)), s.rule, {}, MODEL_DATA, fleetsFor(s));
   const { states, ...rest } = p;
   const K = MODEL_DATA.edges_km.length - 1;
   const per = (sp: number) => states.map((y) => Array.from({ length: K }, (_, k) => y[3 * k + sp]));
@@ -41,7 +41,7 @@ export function central(s: Settings): Central {
 }
 
 export function drawRun(s: Settings, i: number): Projection {
-  return project(inputsFor(s, dragDraws(s.drag)[i]), s.rule);
+  return project(inputsFor(s, dragDraws(s.drag)[i]), s.rule, {}, MODEL_DATA, fleetsFor(s));
 }
 
 /** Percentile with linear interpolation between order statistics (numpy's default). */
