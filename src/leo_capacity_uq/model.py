@@ -113,7 +113,7 @@ class ModelParameters:
         Additional sources [objects/yr], e.g. dated fragmentation events.
     lifetime_yr : float
         Operational lifetime tau_op [yr].
-    disposal_fraction : float, array of shape (K,) or callable t -> float
+    disposal_fraction : float, array of shape (K,) or callable t -> float or (K,)
         P_M, fraction of satellites removed at end of life, for all shells or
         per shell.
     v_rel_km_s : float
@@ -154,7 +154,7 @@ class ModelParameters:
     launch_D: ArrayLike | Rates | None = None
     external: Rates | None = None
     lifetime_yr: float = 5.0
-    disposal_fraction: float | ArrayLike | Callable[[float], float] = 0.95
+    disposal_fraction: float | ArrayLike | Callable[[float], float | NDArray[np.float64]] = 0.95
     v_rel_km_s: float = 10.0
     alpha_active_pair: float = 0.01
     alpha_active: float = 0.2
@@ -279,8 +279,9 @@ class SourceSinkModel:
         """Disposal fraction P_M at time t (a number, or one value per shell)."""
         d = self.params.disposal_fraction
         if callable(d):
-            return float(d(t))
-        d = np.asarray(d, dtype=float)
+            d = np.asarray(d(t), dtype=float)
+        else:
+            d = np.asarray(d, dtype=float)
         return float(d) if d.ndim == 0 else d
 
     def top_inflow_rates(self, t: float) -> NDArray[np.float64]:

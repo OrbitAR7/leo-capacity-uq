@@ -31,7 +31,8 @@ from . import model as m
 from .collisions import N
 from .shells import ShellGrid
 
-__all__ = ["BANDS_KM", "HORIZONS", "Setup", "output_names", "parameters", "run", "MOCAT3_SPECIES"]
+__all__ = ["BANDS_KM", "HORIZONS", "AddedFleet", "Setup", "added_launches", "output_names", "parameters", "run",
+           "MOCAT3_SPECIES"]
 
 BANDS_KM = ((200.0, 500.0), (500.0, 700.0), (700.0, 900.0), (900.0, 1200.0), (1200.0, 2000.0))
 HORIZONS = (50.0, 100.0, 200.0)
@@ -40,6 +41,40 @@ HORIZONS = (50.0, 100.0, 200.0)
 #: collision radius is half the listed diameter. B is replaced per run.
 MOCAT3_SPECIES = m.Species(mass_kg=(223.0, 223.0, 0.64), radius_m=(0.745, 0.745, 0.09),
                            ballistic_m2_kg=(0.01718, 0.01718, 0.06875))
+
+
+@dataclass(frozen=True)
+class AddedFleet:
+    """Satellites launched in addition to the 2021-2025 rate: a launch scenario.
+
+    ``n`` satellites are deployed at a constant rate over the first ``years``
+    years of the projection, spread over the shells in proportion to
+    ``weights``; afterwards they are replaced as they retire, at ``n`` divided
+    by the operational lifetime, so the added fleet tends to ``n``. They are
+    treated as constellation satellites: they leave service like other
+    satellites and are disposed of with the constellation disposal fraction.
+
+    Attributes
+    ----------
+    n : float
+        Satellites in the added fleet.
+    weights : ndarray, shape (K,)
+        Share of the fleet in each shell (normalised to sum to 1).
+    years : float
+        Deployment time [yr] from the start of the projection.
+    """
+
+    n: float
+    weights: NDArray[np.float64]
+    years: float
+
+
+def added_launches(fleet: AddedFleet, lifetime: float, t: float) -> NDArray[np.float64]:
+    """Launch rate of an added fleet in each shell at time t [satellites/yr]."""
+    w = np.asarray(fleet.weights, float)
+    w = w / w.sum()
+    rate = fleet.n / fleet.years if t < fleet.years else fleet.n / lifetime
+    return rate * w
 
 
 @dataclass(frozen=True)
@@ -64,6 +99,9 @@ class Setup:
         Run length.
     runaway_cap : float
         Total object count at which a run is stopped and marked as runaway.
+    added : tuple of AddedFleet
+        Launch scenario: fleets launched on top of the 2021-2025 rate. Empty
+        (the default) is the study's constant-launch scenario.
     """
 
     grid: ShellGrid
@@ -75,6 +113,7 @@ class Setup:
     species: m.Species = MOCAT3_SPECIES
     years: float = 200.0
     runaway_cap: float = 1e8
+    added: tuple[AddedFleet, ...] = ()
 
 
 def output_names() -> list[str]:
@@ -91,9 +130,27 @@ def parameters(setup: Setup, v: dict[str, float]) -> m.ModelParameters:
     s, a = v["density_scale"], v["solar_amplitude"]
     c = np.zeros(setup.grid.n) if setup.constellation_share is None else np.asarray(setup.constellation_share)
     disposal = c * v["disposal_constellation"] + (1.0 - c) * v["disposal_other"]
+    launch_S, disposal_fraction = setup.launch_S, disposal
+    if setup.added:
+        base = np.asarray(setup.launch_S, float)
+        tau, p_con = v["lifetime"], v["disposal_constellation"]
+
+        def extra(t: float) -> NDArray[np.float64]:
+            return sum((added_launches(f, tau, t) for f in setup.added), np.zeros(setup.grid.n))
+
+        def launch_S(t: float) -> NDArray[np.float64]:
+            return base + extra(t)
+
+        def disposal_fraction(t: float) -> NDArray[np.float64]:
+            # Each shell's disposal fraction weights the base and added launch streams.
+            e = extra(t)
+            total = base + e
+            mixed = (base * disposal + e * p_con) / np.where(total > 0, total, 1.0)
+            return np.where(total > 0, mixed, disposal)
+
     return m.ModelParameters(
-        shells=setup.grid, species=species, launch_S=setup.launch_S, launch_D=setup.launch_D,
-        lifetime_yr=v["lifetime"], disposal_fraction=disposal,
+        shells=setup.grid, species=species, launch_S=launch_S, launch_D=setup.launch_D,
+        lifetime_yr=v["lifetime"], disposal_fraction=disposal_fraction,
         alpha_active=v["alpha_active"], alpha_active_pair=v["alpha_active_pair"],
         explosion_rate_per_yr=v["explosion_rate"], fragment_scale=v["fragment_scale"],
         collision_rule=setup.rule, mocat3_delta=v.get("delta", 10.0),

@@ -101,6 +101,32 @@ def _history() -> dict:
     }
 
 
+def _shell_weights(grid, pieces: list[tuple[float, float, float]]) -> list[float]:
+    """Weights per shell from (low km, high km, satellites) pieces, spread evenly over the shells whose centre is in range."""
+    w = np.zeros(grid.n)
+    for lo, hi, n in pieces:
+        ks = np.flatnonzero((grid.centers_km >= lo) & (grid.centers_km < hi))
+        w[ks] += n / len(ks)
+    return (w / w.sum()).tolist()
+
+
+def launch_presets(grid) -> list[dict]:
+    """Launch scenarios offered by the demo, from public authorisations (deployment counted from the start of 2026)."""
+    return [
+        {"id": "kuiper", "name": "Amazon Leo (Kuiper), as authorised",
+         "n": 3232, "years": 3.5,
+         "weights": _shell_weights(grid, [(550, 600, 784), (600, 650, 1292 + 1156)]),
+         "source": "FCC DA 24-224 (2024): 3,232 satellites, 784 at 590 km, 1,292 at 610 km and 1,156 at 630 km; "
+                   "full service due July 2029. Satellites launched before 2026 are also in the base rate."},
+        {"id": "spacex_odc", "name": "SpaceX orbital data centres, as authorised",
+         "n": 1_000_000, "years": 14.0,
+         "weights": _shell_weights(grid, [(500, 1002, 1.0)]),
+         "source": "FCC partial grant of 25 November 2026 (reported by Via Satellite and CNBC): up to 1,000,000 "
+                   "satellites at 500-1,002 km in six shells, milestones to 2040. Spread evenly over the shells "
+                   "in that range, as the split between the six shells is not modelled."},
+    ]
+
+
 def _inclinations(grid) -> dict:
     """Catalogued inclinations of the end-2025 population, by species and shell, in 5-degree bins.
 
@@ -182,7 +208,12 @@ def model_json(setup: projection.Setup, info: dict) -> dict:
         "history": _history(),
         "sobol": _sobol(),
         "inclinations": _inclinations(setup.grid),
+        "launch_presets": launch_presets(setup.grid),
     }
+
+
+def fleet(preset: dict) -> projection.AddedFleet:
+    return projection.AddedFleet(n=preset["n"], weights=np.array(preset["weights"]), years=preset["years"])
 
 
 def reference_run(setup: projection.Setup, v: dict[str, float]) -> dict:
@@ -250,10 +281,18 @@ def main() -> int:
     print(f"wrote {out.relative_to(REPO)} ({out.stat().st_size / 1024:.1f} KiB)")
 
     setups = {"breakup_model": setup_b, "mocat3": dataclasses.replace(setup_b, rule="mocat3")}
+    presets = {p["id"]: p for p in data["launch_presets"]}
+    runs = [(name, rule, v, None) for name, rule, v in golden_cases(data["drag_draws"])]
+    fitted = dict(zip(DRAG, data["drag_draws"]["posterior_median"]))
+    nominal = {i.name: i.nominal for i in priors.PROJECTION_INPUTS} | {"delta": priors.MOCAT3_DELTA.nominal}
+    runs += [("Amazon Leo (Kuiper) added, fitted drag", "breakup_model", {**nominal, **fitted}, "kuiper"),
+             ("SpaceX orbital data centres added, mid-range inputs", "breakup_model", nominal, "spacex_odc"),
+             ("SpaceX orbital data centres added, MOCAT-3 rule", "mocat3", nominal, "spacex_odc")]
     cases = []
-    for name, rule, v in golden_cases(data["drag_draws"]):
-        res = reference_run(setups[rule], v)
-        cases.append({"name": name, "rule": rule, "inputs": v, **res})
+    for name, rule, v, pid in runs:
+        setup = setups[rule] if pid is None else dataclasses.replace(setups[rule], added=(fleet(presets[pid]),))
+        res = reference_run(setup, v)
+        cases.append({"name": name, "rule": rule, "inputs": v, "added": pid, **res})
         print(f"{rule:14s} {name:55s} N(100) {res['totals'][2][min(100, len(res['t']) - 1)]:12,.0f}"
               f"  runaway {res['runaway']}")
     golden = {
