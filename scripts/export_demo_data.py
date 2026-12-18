@@ -35,7 +35,9 @@ from _provenance import REPO, git_commit  # noqa: E402
 from sobol_posterior import SEED_DRAWS, group_table  # noqa: E402
 from sobol_projection import build_setup  # noqa: E402
 
-from leo_capacity_uq import atmosphere, constants, priors, projection  # noqa: E402
+from leo_capacity_uq import atmosphere, constants, priors, projection, scenario  # noqa: E402
+from leo_capacity_uq import catalogue as cat  # noqa: E402
+from leo_capacity_uq import data  # noqa: E402
 from leo_capacity_uq import model as m  # noqa: E402
 from leo_capacity_uq.collisions import N  # noqa: E402
 
@@ -99,6 +101,41 @@ def _history() -> dict:
     }
 
 
+def _inclinations(grid) -> dict:
+    """Catalogued inclinations of the end-2025 population, by species and shell, in 5-degree bins.
+
+    The same selection and species mapping as ``scenario.initial_population``; inclinations are read from
+    the SATCAT file. The browser globe uses them to place each dot on a plausible orbital plane.
+    """
+    path = data.verify("celestrak_satcat.csv")
+    sat = cat.load_celestrak(path)
+    incl: dict[int, float] = {}
+    with open(path, newline="") as fh:
+        for r in csv.DictReader(fh):
+            try:
+                incl[int(r["NORAD_CAT_ID"])] = float(r["INCLINATION"])
+            except ValueError:
+                pass
+    d = np.datetime64("2025-12-31", "D")
+    on = (sat.created <= d) & (np.isnat(sat.ended) | (sat.ended > d))
+    on &= cat.leo_mask(sat) & (cat.catalogue_epoch(sat) <= d)
+    species = np.full(len(sat), -1)
+    species[(sat.kind == "P") & sat.active] = 0
+    species[((sat.kind == "P") & ~sat.active) | (sat.kind == "R")] = 1
+    species[np.isin(sat.kind, ["D", "U", "C"])] = 2
+    k = scenario.shell_index(grid, 0.5 * (sat.perigee_km + sat.apogee_km))
+    hist = np.zeros((3, grid.n, 36), dtype=int)
+    missing = 0
+    for j in np.flatnonzero(on & (species >= 0) & (k >= 0)):
+        i = incl.get(int(sat.number[j]))
+        if i is None:
+            missing += 1
+            continue
+        hist[species[j], k[j], min(int(i // 5), 35)] += 1
+    return {"bin_deg": 5, "counts": hist.tolist(), "without_inclination": missing,
+            "source": "CelesTrak SATCAT inclinations of the catalogued end-2025 population"}
+
+
 def _sobol() -> dict:
     """Total Sobol' indices of log10(1 + N) for all fragments, from results/sobol_posterior.csv.
 
@@ -144,6 +181,7 @@ def model_json(setup: projection.Setup, info: dict) -> dict:
         "drag_draws": _drag_draws(),
         "history": _history(),
         "sobol": _sobol(),
+        "inclinations": _inclinations(setup.grid),
     }
 
 

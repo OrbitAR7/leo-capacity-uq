@@ -3,8 +3,16 @@
 An interactive page for the projection model of this repository, served at
 <https://orbitar7.github.io/leo-capacity-uq/>. It runs a TypeScript port of the
 model's right-hand side and Jacobian (`src/model/`) with a stiff Rosenbrock
-solver, in a web worker, and draws the charts as plain SVG. There are no
-runtime dependencies.
+solver, in a web worker. The page shows:
+
+- the population on a globe (CesiumJS with its offline Natural Earth imagery,
+  loaded only when the globe scrolls into view), one dot per ten objects in
+  each 50 km shell, on orbits whose inclinations are drawn from the catalogue
+  for that shell and species;
+- the catalogue history, the fitted hindcast and the projection with its
+  spread over the drag draws;
+- fragment density by altitude and year;
+- the study's Sobol' total indices for the current drag inputs.
 
 ## Data
 
@@ -18,7 +26,8 @@ python scripts/export_demo_data.py
 which writes `src/data/model.json` (shell grid, atmosphere table, species,
 end-2025 population, launch rates, input ranges from `priors.py`, drag draws
 from the posterior and from the ranges, catalogue history and the fitted
-hindcast band) and `tests/fixtures/golden.json` (reference projections from
+hindcast band, the Sobol' indices of `results/sobol_posterior.csv`, and the
+catalogued inclinations by shell and species) and `tests/fixtures/golden.json` (reference projections from
 the Python model with scipy's Radau at rtol 1e-10). The export needs the
 downloaded catalogues and the calibration chains in `results/cache/`; the
 demo does not.

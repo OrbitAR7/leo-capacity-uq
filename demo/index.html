@@ -12,6 +12,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/styles.css" />
+    <script>
+      window.CESIUM_BASE_URL = './cesium/';
+    </script>
   </head>
   <body>
     <a class="skip" href="#stage">Skip to the projection</a>
@@ -75,6 +78,28 @@
           </div>
         </div>
         <div id="flag" class="flag" role="status" aria-live="polite" hidden></div>
+
+        <figure class="globe-figure">
+          <div class="globe" id="globe" role="img" aria-labelledby="globe-caption"></div>
+          <div class="globe-overlay" aria-hidden="true">
+            <p class="globe-year" id="globe-year-label"></p>
+            <ul class="globe-legend">
+              <li><span class="dot sat"></span>Active <b id="g-sat"></b></li>
+              <li><span class="dot der"></span>Derelict <b id="g-der"></b></li>
+              <li><span class="dot frag"></span>Fragments <b id="g-frag"></b></li>
+            </ul>
+            <p class="globe-scale" id="globe-scale"></p>
+          </div>
+          <div class="globe-controls">
+            <button type="button" id="globe-play">Play</button>
+            <label for="globe-year" class="sr-only">Year shown on the globe</label>
+            <input type="range" id="globe-year" min="0" max="200" step="1" value="0" />
+          </div>
+          <figcaption id="globe-caption">
+            Each dot is a fixed number of catalogued-size objects in one 50 km shell, on an orbit whose inclination is drawn
+            from the catalogue for that shell. Drag to turn the globe; the motion is illustrative.
+          </figcaption>
+        </figure>
         <p id="summary" class="sr-only" aria-live="polite"></p>
 
         <figure class="block">

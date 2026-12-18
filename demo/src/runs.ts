@@ -17,6 +17,9 @@ export interface Central {
   doublingCensored: boolean;
   /** Fragments in each shell, one row per year. */
   shells: number[][];
+  /** Active satellites and derelicts in each shell, one row per year. */
+  shellsSat: number[][];
+  shellsDer: number[][];
 }
 
 export interface BandStats {
@@ -33,8 +36,8 @@ export function central(s: Settings): Central {
   const p = project(inputsFor(s, centralDrag(s.drag)), s.rule);
   const { states, ...rest } = p;
   const K = MODEL_DATA.edges_km.length - 1;
-  const shells = states.map((y) => Array.from({ length: K }, (_, k) => y[3 * k + 2]));
-  return { ...rest, shells };
+  const per = (sp: number) => states.map((y) => Array.from({ length: K }, (_, k) => y[3 * k + sp]));
+  return { ...rest, shells: per(2), shellsSat: per(0), shellsDer: per(1) };
 }
 
 export function drawRun(s: Settings, i: number): Projection {

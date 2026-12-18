@@ -46,6 +46,7 @@ export interface ModelData {
     ranges_nominal: number[];
     ranges: number[][];
   };
+  inclinations: { bin_deg: number; counts: number[][][]; source: string };
   sobol: Record<string, { input: string; ST: number; low: number; high: number }[]> & { source: string };
   history: {
     catalogue: { year: number[]; debris: number[] };

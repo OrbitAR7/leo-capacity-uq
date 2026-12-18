@@ -208,6 +208,68 @@ const live = $('#live');
 const totalChart = new LineChart($('#chart-total'), 'Fragments in LEO: catalogue history, fitted hindcast band and projection', live);
 const heat = new HeatMap($('#heat'));
 
+// ------------------------------------------------------------------ globe
+
+type GlobeT = import('./ui/globe').Globe;
+const globeState = { globe: null as GlobeT | null, year: 0, playing: 0 };
+const yearInput = $<HTMLInputElement>('#globe-year');
+
+function showGlobeYear(): void {
+  const c = state.central;
+  if (!c) return;
+  const last = c.shells.length - 1;
+  const i = Math.min(globeState.year, last);
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  $('#globe-year-label').textContent = String(START + i);
+  $('#g-sat').textContent = count(sum(c.shellsSat[i]));
+  $('#g-der').textContent = count(sum(c.shellsDer[i]));
+  $('#g-frag').textContent = count(sum(c.shells[i]));
+  yearInput.setAttribute('aria-valuetext', `${START + i}`);
+  const g = globeState.globe;
+  if (g) {
+    g.setCounts(c.shellsSat[i], c.shellsDer[i], c.shells[i]);
+    $('#globe-scale').textContent = `1 dot = ${g.objectsPerDot} objects${i < globeState.year ? ` · the run stopped in ${START + i}` : ''}`;
+  }
+}
+
+yearInput.addEventListener('input', () => {
+  globeState.year = Number(yearInput.value);
+  showGlobeYear();
+});
+
+$('#globe-play').addEventListener('click', () => {
+  const btn = $('#globe-play');
+  if (globeState.playing) {
+    clearInterval(globeState.playing);
+    globeState.playing = 0;
+    btn.textContent = 'Play';
+    return;
+  }
+  if (globeState.year >= Number(yearInput.max)) globeState.year = 0;
+  btn.textContent = 'Pause';
+  globeState.playing = window.setInterval(() => {
+    globeState.year = Math.min(Number(yearInput.max), globeState.year + 1);
+    yearInput.value = String(globeState.year);
+    showGlobeYear();
+    if (globeState.year >= Number(yearInput.max)) {
+      clearInterval(globeState.playing);
+      globeState.playing = 0;
+      btn.textContent = 'Play';
+    }
+  }, 70);
+});
+
+new IntersectionObserver((entries) => {
+  const visible = entries.some((e) => e.isIntersecting);
+  if (visible && !globeState.globe) {
+    void import('./ui/globe').then((m) => {
+      globeState.globe = new m.Globe($('#globe'));
+      showGlobeYear();
+    });
+  }
+  globeState.globe?.setActive(visible);
+}).observe($('#globe'));
+
 /** Move focus to an input's slider, opening "More inputs" when it is there. */
 function focusInput(name: string): void {
   const input = document.getElementById(`in-${name}`) as HTMLInputElement | null;
@@ -284,6 +346,11 @@ function render(): void {
   $('#drivers-note').textContent =
     `Share of the variance of the fragment count after ${state.horizon} years (log scale) due to each input, ` +
     `from the study's Sobol' analysis with ${fitted ? 'the fitted' : 'the literature-range'} drag inputs. Bars: total index; line: 95% interval.`;
+
+  yearInput.max = String(state.horizon);
+  globeState.year = Math.min(globeState.year, state.horizon);
+  yearInput.value = String(globeState.year);
+  showGlobeYear();
 
   renderFlag(c, b);
   renderSummary(c, b);
