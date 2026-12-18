@@ -99,6 +99,25 @@ def _history() -> dict:
     }
 
 
+def _sobol() -> dict:
+    """Total Sobol' indices of log10(1 + N) for all fragments, from results/sobol_posterior.csv.
+
+    Case "posterior": the drag and breakup group drawn from the fitted posterior; case "prior": the same
+    design with the group drawn from its ranges. Both tie the explosion rate to the catalogued fragment
+    production, as the demo does by default.
+    """
+    out: dict = {"source": "results/sobol_posterior.csv (total indices ST with 95% bootstrap intervals)"}
+    with open(REPO / "results" / "sobol_posterior.csv", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    for case in ("prior", "posterior"):
+        for h in (100, 200):
+            out[f"{case}_{h}"] = [
+                {"input": r["input"], "ST": float(r["ST"]), "low": float(r["ST_low"]), "high": float(r["ST_high"])}
+                for r in rows if r["case"] == case and r["output"] == f"log10N_total_{h}yr"
+            ]
+    return out
+
+
 def model_json(setup: projection.Setup, info: dict) -> dict:
     sp = setup.species
     return {
@@ -124,6 +143,7 @@ def model_json(setup: projection.Setup, info: dict) -> dict:
         "inputs": _inputs_json(),
         "drag_draws": _drag_draws(),
         "history": _history(),
+        "sobol": _sobol(),
     }
 
 
