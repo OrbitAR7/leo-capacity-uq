@@ -14,6 +14,8 @@ import {
   type SliderSpec,
 } from './scenario';
 import { LineChart, count, type Area, type Line } from './ui/chart';
+import { renderDrivers } from './ui/drivers';
+import { HeatMap, density, fmt } from './ui/heatmap';
 import type { Reply, Request } from './worker';
 
 const $ = <T extends HTMLElement>(sel: string) => {
@@ -24,7 +26,6 @@ const $ = <T extends HTMLElement>(sel: string) => {
 
 const START = MODEL_DATA.start_year;
 const BAND_LABELS = MODEL_DATA.bands_km.map(([lo, hi]) => `${lo}–${hi} km`);
-const BAND_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)'];
 
 const state = {
   settings: defaultSettings(),
@@ -205,7 +206,17 @@ worker.onmessage = (ev: MessageEvent<Reply>) => {
 
 const live = $('#live');
 const totalChart = new LineChart($('#chart-total'), 'Fragments in LEO: catalogue history, fitted hindcast band and projection', live);
-const bandChart = new LineChart($('#chart-bands'), 'Projected fragments in five altitude bands', live);
+const heat = new HeatMap($('#heat'));
+
+/** Move focus to an input's slider, opening "More inputs" when it is there. */
+function focusInput(name: string): void {
+  const input = document.getElementById(`in-${name}`) as HTMLInputElement | null;
+  if (!input) return;
+  const more = input.closest('details');
+  if (more) more.open = true;
+  input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  input.focus({ preventScroll: true });
+}
 
 function legend(host: HTMLElement, items: { label: string; color: string; kind: 'line' | 'area' }[]): void {
   host.replaceChildren(
@@ -255,17 +266,24 @@ function render(): void {
   ]);
   totalChart.render({ x0: 1957, x1, log: state.log, lines, areas, markers, yTitle: 'Fragments', height: 340, logFloor: 1000 });
 
-  legend($('#legend-bands'), BAND_LABELS.map((label, i) => ({ label, color: BAND_COLORS[i], kind: 'line' as const })));
-  bandChart.render({
-    x0: START,
-    x1,
-    log: state.log,
-    lines: c.bands.map((ys, i) => ({ label: BAND_LABELS[i], color: BAND_COLORS[i], x: projYears, y: ys })),
-    areas: [],
-    markers: c.runaway && c.runawayTime !== null ? [{ x: START + c.runawayTime, label: 'Runaway', className: 'runaway' }] : [],
-    yTitle: 'Fragments',
-    height: 280,
+  // altitude against time
+  heat.render(c.shells, START, state.horizon, 'Fragment density by altitude and year');
+  const last = c.shells[Math.min(state.horizon, c.shells.length - 1)];
+  let kMax = 0;
+  last.forEach((v, k) => {
+    if (density(v, k) > density(last[kMax], kMax)) kMax = k;
   });
+  const edges = MODEL_DATA.edges_km;
+  $('#heat-note').textContent =
+    `Densest shell in ${START + Math.min(state.horizon, c.shells.length - 1)}: ${edges[kMax]}–${edges[kMax + 1]} km, ` +
+    `${fmt(density(last[kMax], kMax))} fragments per 10⁹ km³. Central run.`;
+
+  // drivers, from the study
+  const fitted = state.settings.drag === 'fitted';
+  renderDrivers($('#drivers'), fitted, state.horizon as 100 | 200, focusInput);
+  $('#drivers-note').textContent =
+    `Share of the variance of the fragment count after ${state.horizon} years (log scale) due to each input, ` +
+    `from the study's Sobol' analysis with ${fitted ? 'the fitted' : 'the literature-range'} drag inputs. Bars: total index; line: 95% interval.`;
 
   renderFlag(c, b);
   renderSummary(c, b);

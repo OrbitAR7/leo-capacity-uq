@@ -101,23 +101,32 @@
           </figcaption>
         </figure>
 
-        <figure class="block">
-          <div class="block-head">
-            <h2>By altitude band</h2>
-          </div>
-          <ul class="legend" id="legend-bands"></ul>
-          <div class="chart" id="chart-bands"></div>
-          <details class="numbers">
-            <summary>Numbers by altitude band</summary>
-            <div class="table-wrap">
-              <table id="table">
-                <caption class="sr-only">
-                  Fragments of 10 cm and larger by altitude band: central run, with the 5–95% range over the drag draws
-                </caption>
-              </table>
+        <div class="pair2">
+          <figure class="block">
+            <h2>Fragment density by altitude</h2>
+            <div id="heat"></div>
+            <div class="heat-legend" aria-hidden="true">
+              <span>0.1</span><span class="ramp"></span><span>1,000+ fragments per 10⁹ km³</span>
             </div>
-          </details>
-        </figure>
+            <figcaption id="heat-note"></figcaption>
+            <details class="numbers">
+              <summary>Numbers by altitude band</summary>
+              <div class="table-wrap">
+                <table id="table">
+                  <caption class="sr-only">
+                    Fragments of 10 cm and larger by altitude band: central run, with the 5–95% range over the drag
+                    draws
+                  </caption>
+                </table>
+              </div>
+            </details>
+          </figure>
+          <aside class="drivers" aria-labelledby="drivers-title">
+            <h2 id="drivers-title">What drives the spread</h2>
+            <p id="drivers-note" class="drivers-note"></p>
+            <ol id="drivers" class="driver-list"></ol>
+          </aside>
+        </div>
         <p id="live" class="sr-only" aria-live="polite"></p>
       </section>
     </main>

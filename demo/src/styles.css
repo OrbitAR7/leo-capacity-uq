@@ -13,6 +13,9 @@
   --warn: #c2410c;
   --warn-soft: #fff1e8;
   --hindcast: #8a8a8a;
+  --heat-0: #f6f8fb;
+  --heat-1: #6aabf1;
+  --heat-2: #0e3d7e;
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
@@ -41,6 +44,9 @@
     --warn: #fb923c;
     --warn-soft: rgba(251, 146, 60, 0.12);
     --hindcast: #b4b4b4;
+    --heat-0: #0f1a2e;
+    --heat-1: #1f5fb8;
+    --heat-2: #cce3fd;
     --series-1: #338ced;
     --series-2: #e76624;
     --series-3: #00a888;
@@ -773,4 +779,120 @@ line.cursor {
 
 .tip-row b {
   font-variant-numeric: tabular-nums;
+}
+
+/* heat map and drivers */
+
+.pair2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 40px);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .pair2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.heat-box {
+  position: relative;
+  margin-top: 8px;
+}
+
+.heat-box canvas,
+.heat-box svg {
+  position: absolute;
+  inset: 0;
+}
+
+.heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 58px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.heat-legend .ramp {
+  width: 140px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--heat-0), var(--heat-1), var(--heat-2));
+  border: 1px solid var(--line);
+}
+
+.drivers h2 {
+  margin-bottom: 4px;
+}
+
+.drivers-note {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.driver-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.driver-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+
+.driver-name {
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  cursor: pointer;
+}
+
+button.driver-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+span.driver-name {
+  cursor: default;
+}
+
+.driver-val {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.driver-track {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--plane);
+}
+
+.driver-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.driver-ci {
+  position: absolute;
+  top: 3px;
+  height: 2px;
+  background: var(--ink);
+  opacity: 0.55;
 }

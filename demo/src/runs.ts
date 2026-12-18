@@ -15,6 +15,8 @@ export interface Central {
   runawayTime: number | null;
   doublingTime: number;
   doublingCensored: boolean;
+  /** Fragments in each shell, one row per year. */
+  shells: number[][];
 }
 
 export interface BandStats {
@@ -29,8 +31,10 @@ export interface BandStats {
 
 export function central(s: Settings): Central {
   const p = project(inputsFor(s, centralDrag(s.drag)), s.rule);
-  const { states: _states, ...rest } = p;
-  return rest;
+  const { states, ...rest } = p;
+  const K = MODEL_DATA.edges_km.length - 1;
+  const shells = states.map((y) => Array.from({ length: K }, (_, k) => y[3 * k + 2]));
+  return { ...rest, shells };
 }
 
 export function drawRun(s: Settings, i: number): Projection {
