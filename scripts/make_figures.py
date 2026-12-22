@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Figures for the README, from the generated result tables.
+"""Figures for the README and docs/study.md, from the generated result tables.
 
 Reads results/hindcast_prior.csv, results/sobol_<rule>[_counts].csv for
 both collision rules, and the calibration's results/hindcast_posterior.csv and
